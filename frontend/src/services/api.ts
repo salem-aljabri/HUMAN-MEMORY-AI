@@ -1,0 +1,220 @@
+import type {
+  AIStatus,
+  ActivityLog,
+  AskResponse,
+  DashboardStats,
+  Department,
+  EvaluationQuestion,
+  EvaluationSummary,
+  Experience,
+  ExtractedKnowledge,
+  KnowledgeSearchItem,
+  RelatedGraph,
+  RoleInfo,
+  TranscriptionResult,
+  User,
+  UserRole,
+} from "@/types";
+
+const TOKEN_KEY = "hm_ai_token";
+
+export function getStoredToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setStoredToken(token: string | null): void {
+  if (token) {
+    localStorage.setItem(TOKEN_KEY, token);
+  } else {
+    localStorage.removeItem(TOKEN_KEY);
+  }
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const token = getStoredToken();
+  const headers = new Headers(options.headers || {});
+  if (!(options.body instanceof FormData) && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  const res = await fetch(path, { ...options, headers });
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const errBody = await res.json();
+      detail = errBody.detail || JSON.stringify(errBody);
+    } catch {
+      // ignore json parse failure
+    }
+    throw new Error(detail);
+  }
+  if (res.status === 204) {
+    return undefined as T;
+  }
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  // Auth
+  login: (email: string, password: string) =>
+    request<{ access_token: string; user: User }>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }),
+  register: (payload: { email: string; full_name: string; password: string; department_id?: string }) =>
+    request<{ access_token: string; user: User }>("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  demoLogin: (role: UserRole) =>
+    request<{ access_token: string; user: User }>("/api/auth/demo", {
+      method: "POST",
+      body: JSON.stringify({ role }),
+    }),
+  me: () => request<User>("/api/auth/me"),
+
+  // Dashboard
+  getDashboardStats: () => request<DashboardStats>("/api/dashboard/stats"),
+
+  // Departments
+  getDepartments: () => request<Department[]>("/api/knowledge/departments"),
+
+  // Experiences & Extraction & Review
+  listExperiences: (params?: { status?: string; department_id?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set("status", params.status);
+    if (params?.department_id) qs.set("department_id", params.department_id);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return request<Experience[]>(`/api/experiences${suffix}`);
+  },
+  getExperience: (id: string) => request<Experience>(`/api/experiences/${id}`),
+  createExperience: (payload: {
+    title: string;
+    expert_name: string;
+    department_id: string;
+    problem_type: string;
+    raw_description: string;
+    possible_causes: string;
+    tools_used: string[];
+    solution_steps_raw: string;
+    final_outcome: string;
+    lessons_learned: string;
+    keywords: string[];
+    capture_method: "text" | "voice";
+    audio_transcript?: string;
+    audio_duration_seconds?: number;
+    auto_extract: boolean;
+  }) =>
+    request<Experience>("/api/experiences", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  extractKnowledge: (experienceId: string) =>
+    request<ExtractedKnowledge>("/api/ai/extract", {
+      method: "POST",
+      body: JSON.stringify({ experience_id: experienceId }),
+    }),
+  transcribeAudio: (file: File, durationSeconds?: number, browserTranscriptHint?: string) => {
+    const form = new FormData();
+    form.append("file", file);
+    if (durationSeconds !== undefined) {
+      form.append("duration_seconds", String(durationSeconds));
+    }
+    if (browserTranscriptHint) {
+      form.append("browser_transcript_hint", browserTranscriptHint);
+    }
+    return request<TranscriptionResult>("/api/ai/transcribe", {
+      method: "POST",
+      body: form,
+    });
+  },
+  updateExtractedKnowledge: (
+    experienceId: string,
+    payload: {
+      problem: string;
+      root_cause: string;
+      symptoms: string[];
+      tools: string[];
+      solution_steps: string[];
+      outcome: string;
+      lessons_learned: string[];
+      warnings: string[];
+      keywords: string[];
+      review_notes?: string;
+    }
+  ) =>
+    request<ExtractedKnowledge>(`/api/experiences/${experienceId}/knowledge`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  approveExperience: (experienceId: string, notes = "") =>
+    request<Experience>(`/api/experiences/${experienceId}/approve`, {
+      method: "POST",
+      body: JSON.stringify({ notes }),
+    }),
+  rejectExperience: (experienceId: string, notes = "") =>
+    request<Experience>(`/api/experiences/${experienceId}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ notes }),
+    }),
+  saveExperienceDraft: (experienceId: string, notes = "") =>
+    request<Experience>(`/api/experiences/${experienceId}/draft`, {
+      method: "POST",
+      body: JSON.stringify({ notes }),
+    }),
+
+  // Knowledge Memory & Related
+  searchKnowledge: (params?: {
+    q?: string;
+    mode?: "hybrid" | "text" | "semantic";
+    department_id?: string;
+    expert_name?: string;
+    sort?: "newest" | "relevance";
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.q) qs.set("q", params.q);
+    if (params?.mode) qs.set("mode", params.mode);
+    if (params?.department_id) qs.set("department_id", params.department_id);
+    if (params?.expert_name) qs.set("expert_name", params.expert_name);
+    if (params?.sort) qs.set("sort", params.sort);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return request<KnowledgeSearchItem[]>(`/api/knowledge${suffix}`);
+  },
+  getRelatedGraph: (experienceId: string) =>
+    request<RelatedGraph>(`/api/knowledge/related/${experienceId}`),
+
+  // Assistant
+  askAssistant: (question: string, departmentFilter?: string) =>
+    request<AskResponse>("/api/assistant/ask", {
+      method: "POST",
+      body: JSON.stringify({ question, department_filter: departmentFilter || null }),
+    }),
+  getAssistantHistory: () => request<AskResponse[]>("/api/assistant/history"),
+
+  // Evaluation
+  getEvaluationQuestions: () => request<EvaluationQuestion[]>("/api/evaluation/questions"),
+  getEvaluationResults: () => request<EvaluationSummary>("/api/evaluation/results"),
+  runEvaluation: () =>
+    request<EvaluationSummary>("/api/evaluation/run", {
+      method: "POST",
+    }),
+
+  // Admin
+  getUsers: () => request<User[]>("/api/admin/users"),
+  updateUserRole: (userId: string, role_name: UserRole, is_active?: boolean) =>
+    request<User>(`/api/admin/users/${userId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ role_name, is_active }),
+    }),
+  getRoles: () => request<RoleInfo[]>("/api/admin/roles"),
+  createDepartment: (payload: { name: string; name_ar: string; name_en: string; description: string }) =>
+    request<Department>("/api/admin/departments", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getActivityLogs: () => request<ActivityLog[]>("/api/admin/logs"),
+  getAIStatus: () => request<AIStatus>("/api/admin/ai-status"),
+};

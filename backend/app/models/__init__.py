@@ -1,0 +1,31 @@
+from app.models.entities import (
+    ActivityLog,
+    Answer,
+    AnswerSource,
+    Department,
+    EvaluationQuestion,
+    EvaluationResult,
+    Experience,
+    ExperienceEmbedding,
+    ExperienceRelationship,
+    ExtractedKnowledge,
+    Question,
+    Role,
+    User,
+)
+
+__all__ = [
+    "ActivityLog",
+    "Answer",
+    "AnswerSource",
+    "Department",
+    "EvaluationQuestion",
+    "EvaluationResult",
+    "Experience",
+    "ExperienceEmbedding",
+    "ExperienceRelationship",
+    "ExtractedKnowledge",
+    "Question",
+    "Role",
+    "User",
+]
