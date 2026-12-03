@@ -38,6 +38,7 @@ def serialize_extracted(ek: ExtractedKnowledge) -> ExtractedKnowledgeOut:
         id=ek.id,
         experience_id=ek.experience_id,
         problem=ek.problem,
+        context=getattr(ek, "context", "") or "",
         root_cause=ek.root_cause,
         symptoms=list(ek.symptoms or []),
         tools=list(ek.tools or []),
@@ -45,6 +46,7 @@ def serialize_extracted(ek: ExtractedKnowledge) -> ExtractedKnowledgeOut:
         outcome=ek.outcome,
         lessons_learned=list(ek.lessons_learned or []),
         warnings=list(ek.warnings or []),
+        missing_information=list(getattr(ek, "missing_information", None) or []),
         keywords=list(ek.keywords or []),
         review_badge=ek.review_badge,
         ai_provider_used=ek.ai_provider_used,
@@ -69,11 +71,15 @@ def serialize_experience(exp: Experience) -> ExperienceOut:
         department_name_en=exp.department.name_en if exp.department else "",
         problem_type=exp.problem_type,
         raw_description=exp.raw_description,
+        symptoms_raw=getattr(exp, "symptoms_raw", "") or "",
+        incident_context=getattr(exp, "incident_context", "") or "",
         possible_causes=exp.possible_causes or "",
         tools_used=list(exp.tools_used or []),
         solution_steps_raw=exp.solution_steps_raw or "",
         final_outcome=exp.final_outcome or "",
         lessons_learned=exp.lessons_learned or "",
+        warnings_raw=getattr(exp, "warnings_raw", "") or "",
+        unknown_fields=list(getattr(exp, "unknown_fields", None) or []),
         keywords=list(exp.keywords or []),
         capture_method=exp.capture_method,
         audio_duration_seconds=exp.audio_duration_seconds,
@@ -97,6 +103,7 @@ def serialize_question_answer(q: Question, ans: Answer) -> AskResponse:
     sources_out = []
     for src in sorted(ans.sources or [], key=lambda s: s.rank):
         exp = src.experience
+        ek = exp.extracted_knowledge if exp else None
         sources_out.append(
             AnswerSourceOut(
                 experience_id=src.experience_id,
@@ -111,6 +118,12 @@ def serialize_question_answer(q: Question, ans: Answer) -> AskResponse:
                 similarity_score=round(src.similarity_score, 3),
                 rank=src.rank,
                 matched_excerpt=src.matched_excerpt,
+                match_reason=getattr(src, "match_reason", "") or "",
+                original_problem=(ek.problem if ek else (exp.raw_description[:200] if exp else "")),
+                recorded_solution=(ek.outcome if ek else (exp.final_outcome if exp else "")),
+                knowledge_version=getattr(src, "knowledge_version", 1) or (ek.version if ek else 1),
+                experience_created_at=getattr(src, "experience_created_at", None) or (exp.created_at if exp else None),
+                claim_verified=getattr(src, "claim_verified", True),
                 is_demo_synthetic=exp.is_demo_synthetic if exp else False,
             )
         )
@@ -123,7 +136,14 @@ def serialize_question_answer(q: Question, ans: Answer) -> AskResponse:
         proposed_solution=ans.proposed_solution,
         execution_steps=list(ans.execution_steps or []),
         warnings=list(ans.warnings or []),
+        clarifying_questions=list(getattr(ans, "clarifying_questions", None) or []),
+        disambiguation_note=getattr(ans, "disambiguation_note", None),
+        cause_comparison=list(getattr(ans, "cause_comparison", None) or []),
+        processing_stages=list(getattr(ans, "processing_stages", None) or []),
+        parsed_intent=dict(getattr(q, "parsed_intent", None) or {}),
         confidence_score=round(ans.confidence_score, 3),
+        source_reliability_score=round(getattr(ans, "source_reliability_score", 0.0) or 0.0, 3),
+        response_time_ms=getattr(ans, "response_time_ms", None),
         is_demo_mode=ans.is_demo_mode,
         ai_provider_used=ans.ai_provider_used,
         refusal_message=ans.refusal_message,

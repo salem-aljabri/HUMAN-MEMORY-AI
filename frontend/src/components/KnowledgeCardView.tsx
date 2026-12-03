@@ -1,7 +1,9 @@
 import {
   AlertTriangle,
   CheckCircle2,
+  Compass,
   Cpu,
+  HelpCircle,
   Lightbulb,
   ListChecks,
   Search,
@@ -38,6 +40,20 @@ export function KnowledgeCardView({ knowledge }: { knowledge: ExtractedKnowledge
         </div>
       </div>
 
+      {knowledge.missing_information && knowledge.missing_information.length > 0 && (
+        <div className="rounded-xl border border-amber-500/35 bg-amber-950/25 p-3.5">
+          <h4 className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-amber-300">
+            <HelpCircle className="h-4 w-4" />
+            {ar ? "معلومات ناقصة يُنصح باستكمالها أثناء المراجعة:" : "Missing Information Detected:"}
+          </h4>
+          <ul className="space-y-1 text-xs text-amber-100">
+            {knowledge.missing_information.map((m, i) => (
+              <li key={i}>• {m}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <div className="grid gap-4 md:grid-cols-2">
         <div className="rounded-xl border border-slate-800 bg-[#0B1120]/70 p-4">
           <h4 className="mb-1.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[#38BDF8]">
@@ -55,6 +71,16 @@ export function KnowledgeCardView({ knowledge }: { knowledge: ExtractedKnowledge
           <p className="text-sm leading-relaxed text-slate-100">{knowledge.root_cause}</p>
         </div>
       </div>
+
+      {knowledge.context && (
+        <div className="rounded-xl border border-slate-800 bg-[#0B1120]/70 p-4">
+          <h4 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-indigo-300">
+            <Compass className="h-3.5 w-3.5" />
+            {ar ? "الظروف التشغيلية والسياق (Context)" : "Context & Conditions"}
+          </h4>
+          <p className="text-sm leading-relaxed text-slate-200">{knowledge.context}</p>
+        </div>
+      )}
 
       <div className="grid gap-4 md:grid-cols-2">
         <div className="rounded-xl border border-slate-800 bg-[#0B1120]/70 p-4">

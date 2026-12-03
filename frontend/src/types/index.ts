@@ -36,6 +36,7 @@ export interface ExtractedKnowledge {
   id: string;
   experience_id: string;
   problem: string;
+  context: string;
   root_cause: string;
   symptoms: string[];
   tools: string[];
@@ -43,6 +44,7 @@ export interface ExtractedKnowledge {
   outcome: string;
   lessons_learned: string[];
   warnings: string[];
+  missing_information: string[];
   keywords: string[];
   review_badge: "ai_extracted" | "pending_review" | "human_approved" | "draft" | "rejected";
   ai_provider_used: string;
@@ -55,6 +57,23 @@ export interface ExtractedKnowledge {
   updated_at: string;
 }
 
+export interface KnowledgeRevision {
+  id: string;
+  experience_id: string;
+  version: number;
+  editor_email: string;
+  action: string;
+  snapshot: Record<string, unknown>;
+  notes: string;
+  created_at: string;
+}
+
+export interface CompletenessCheckResult {
+  is_complete: boolean;
+  missing_prompts: string[];
+  completeness_score: number;
+}
+
 export interface Experience {
   id: string;
   title: string;
@@ -65,16 +84,20 @@ export interface Experience {
   department_name_en: string;
   problem_type: string;
   raw_description: string;
+  symptoms_raw: string;
+  incident_context: string;
   possible_causes: string;
   tools_used: string[];
   solution_steps_raw: string;
   final_outcome: string;
   lessons_learned: string;
+  warnings_raw: string;
+  unknown_fields: string[];
   keywords: string[];
   capture_method: "text" | "voice";
   audio_duration_seconds?: number | null;
   audio_transcript?: string | null;
-  status: "draft" | "extracted" | "pending_review" | "approved" | "rejected";
+  status: "draft" | "processing" | "extracted" | "pending_review" | "approved" | "rejected";
   is_demo_synthetic: boolean;
   source_reference: string;
   approved_by?: string | null;
@@ -102,6 +125,15 @@ export interface RelatedGraph {
   related: RelatedExperienceLink[];
 }
 
+export interface SmartSuggestion {
+  original_query: string;
+  is_underspecified: boolean;
+  missing_details: string[];
+  suggested_rewrite: string;
+  related_prompts: string[];
+  detected_domain: string;
+}
+
 export interface AnswerSource {
   experience_id: string;
   title: string;
@@ -111,18 +143,48 @@ export interface AnswerSource {
   similarity_score: number;
   rank: number;
   matched_excerpt: string;
+  match_reason: string;
+  original_problem: string;
+  recorded_solution: string;
+  knowledge_version: number;
+  experience_created_at?: string | null;
+  claim_verified: boolean;
   is_demo_synthetic: boolean;
+}
+
+export interface ProcessingStage {
+  stage: string;
+  label_ar: string;
+  label_en: string;
+  status: string;
+  duration_ms: number;
+}
+
+export interface CauseComparisonItem {
+  experience_id: string;
+  title: string;
+  root_cause: string;
+  context: string;
+  solution_summary: string;
+  difference_note: string;
 }
 
 export interface AskResponse {
   question_id: string;
   question_text: string;
-  status: "grounded" | "partial" | "insufficient";
+  status: "grounded" | "partial" | "insufficient" | "clarification_needed";
   summary: string;
   proposed_solution: string;
   execution_steps: string[];
   warnings: string[];
+  clarifying_questions: string[];
+  disambiguation_note?: string | null;
+  cause_comparison: CauseComparisonItem[];
+  processing_stages: ProcessingStage[];
+  parsed_intent: Record<string, unknown>;
   confidence_score: number;
+  source_reliability_score: number;
+  response_time_ms?: number | null;
   is_demo_mode: boolean;
   ai_provider_used: string;
   refusal_message?: string | null;
@@ -153,6 +215,9 @@ export interface EvaluationResult {
   retrieved_titles: string[];
   top_similarity_score: number;
   is_correct: boolean;
+  source_verified: boolean;
+  problem_understood: boolean;
+  response_time_ms: number;
   match_details: string;
   evaluated_at: string;
 }
@@ -164,8 +229,69 @@ export interface EvaluationSummary {
   correct_count: number;
   incorrect_count: number;
   accuracy_percent?: number | null;
+  source_reliability_percent?: number | null;
+  problem_understanding_percent?: number | null;
+  avg_response_time_ms?: number | null;
   evaluated_at?: string | null;
   results: EvaluationResult[];
+}
+
+export interface ExtendedCaseResult {
+  case_name: string;
+  category: string;
+  query: string;
+  expected_behavior: string;
+  actual_status: string;
+  passed: boolean;
+  details: string;
+}
+
+export interface ExtendedEvaluationSummary {
+  total_cases: number;
+  passed_cases: number;
+  pass_rate_percent: number;
+  cases: ExtendedCaseResult[];
+}
+
+export interface ResolutionComparison {
+  id: string;
+  case_title: string;
+  question_text: string;
+  traditional_seconds: number;
+  ai_seconds: number;
+  time_reduction_percent: number;
+  found_verified_source: boolean;
+  notes: string;
+  created_at: string;
+}
+
+export interface ResolutionSpeedSummary {
+  has_measurements: boolean;
+  total_comparisons: number;
+  avg_traditional_seconds?: number | null;
+  avg_ai_seconds?: number | null;
+  avg_time_reduction_percent?: number | null;
+  items: ResolutionComparison[];
+}
+
+export interface UserFeedbackItem {
+  id: string;
+  tester_name: string;
+  task_completed: boolean;
+  found_solution: boolean;
+  question_formulation_easy: boolean;
+  time_to_solution_seconds: number;
+  difficulty_faced: string;
+  suggested_improvement: string;
+  created_at: string;
+}
+
+export interface UserFeedbackSummary {
+  total_responses: number;
+  task_completion_rate?: number | null;
+  solution_found_rate?: number | null;
+  avg_time_seconds?: number | null;
+  items: UserFeedbackItem[];
 }
 
 export interface DashboardStats {
@@ -175,6 +301,8 @@ export interface DashboardStats {
   draft_or_rejected_experiences: number;
   total_questions_asked: number;
   retrieval_success_rate?: number | null;
+  source_reliability_rate?: number | null;
+  avg_time_reduction_percent?: number | null;
   evaluation_has_run: boolean;
   ai_mode: string;
   is_demo_mode: boolean;

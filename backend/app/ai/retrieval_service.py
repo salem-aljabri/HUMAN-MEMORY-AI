@@ -21,16 +21,18 @@ from app.models.entities import (
 class RetrievedExperience:
     experience: Experience
     similarity_score: float
+    rerank_score: float
     vector_score: float
     lexical_score: float
     matched_terms: List[str]
     matched_excerpt: str
+    match_reason: str
 
 
 class RetrievalService:
     """
-    Service D: Retrieves ONLY human-approved experiences using hybrid semantic
-    vector similarity + bilingual lexical/concept scoring.
+    Service D: Hybrid semantic + lexical retrieval with Reranking over
+    human-approved institutional experiences ONLY.
     """
 
     def __init__(self, provider: Optional[BaseAIProvider] = None):
@@ -62,7 +64,9 @@ class RetrievalService:
         if not approved_experiences:
             return []
 
-        scored: List[RetrievedExperience] = []
+        q_concepts = set(extract_concepts(query).keys())
+        candidates: List[RetrievedExperience] = []
+
         for exp in approved_experiences:
             emb_rec: Optional[ExperienceEmbedding] = exp.embedding_record
             if emb_rec is None:
@@ -73,27 +77,61 @@ class RetrievalService:
             vec_score = cosine_similarity(query_vec, emb_rec.embedding)
             lex_score, matched_terms = lexical_overlap_score(query, emb_rec.content_text)
 
-            # Hybrid score: favors semantic concept match + direct lexical grounding
-            combined = round(min(1.0, 0.58 * vec_score + 0.42 * lex_score), 4)
-
-            excerpt = (
-                exp.extracted_knowledge.problem
-                if exp.extracted_knowledge
-                else exp.raw_description[:220]
+            # Field-targeted scoring (Problem + Symptoms + Root Cause + Solution Steps)
+            ek = exp.extracted_knowledge
+            title_problem_text = f"{exp.title} {ek.problem if ek else exp.raw_description}"
+            symptoms_cause_text = (
+                f"{' '.join(ek.symptoms or [])} {ek.root_cause}"
+                if ek
+                else f"{exp.symptoms_raw} {exp.possible_causes}"
             )
-            scored.append(
+            title_lex, _ = lexical_overlap_score(query, title_problem_text)
+            symptom_lex, _ = lexical_overlap_score(query, symptoms_cause_text)
+
+            # Base hybrid score
+            combined = round(min(1.0, 0.54 * vec_score + 0.46 * lex_score), 4)
+
+            # Reranking score incorporates field alignment & concept match precision
+            doc_concepts = set(extract_concepts(emb_rec.content_text).keys())
+            concept_precision = (
+                len(q_concepts.intersection(doc_concepts)) / max(1, len(q_concepts))
+                if q_concepts
+                else 0.0
+            )
+            rerank = round(
+                min(
+                    1.0,
+                    0.50 * combined
+                    + 0.22 * title_lex
+                    + 0.16 * symptom_lex
+                    + 0.12 * concept_precision,
+                ),
+                4,
+            )
+
+            excerpt = ek.problem if ek else exp.raw_description[:220]
+            if matched_terms:
+                match_reason = f"تطابق دلالي ومفاهيمي مع: {', '.join(matched_terms[:4])}"
+            elif concept_precision > 0:
+                match_reason = "تطابق مع المجال التشغيلي والأعراض الموصوفة"
+            else:
+                match_reason = "تقارب عام في المتجه الدلالي"
+
+            candidates.append(
                 RetrievedExperience(
                     experience=exp,
-                    similarity_score=combined,
+                    similarity_score=max(combined, rerank),
+                    rerank_score=rerank,
                     vector_score=round(vec_score, 4),
                     lexical_score=round(lex_score, 4),
                     matched_terms=matched_terms,
                     matched_excerpt=excerpt,
+                    match_reason=match_reason,
                 )
             )
 
-        scored.sort(key=lambda r: r.similarity_score, reverse=True)
-        return scored[:top_k]
+        candidates.sort(key=lambda r: (r.rerank_score, r.similarity_score), reverse=True)
+        return candidates[:top_k]
 
     def sync_relationships_for_experience(
         self,
@@ -141,7 +179,6 @@ class RetrievalService:
         candidates.sort(key=lambda item: item[1], reverse=True)
         top_candidates = candidates[:max_links]
 
-        # Clear existing outgoing links for clean refresh
         db.query(ExperienceRelationship).filter(
             ExperienceRelationship.source_experience_id == experience.id
         ).delete()
@@ -238,7 +275,6 @@ class RetrievalService:
             .all()
         )
 
-        # Deduplicate symmetric pairs
         seen_ids = set()
         related_items = []
         for r in rels:

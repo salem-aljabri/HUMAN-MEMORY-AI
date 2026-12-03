@@ -90,11 +90,15 @@ class Experience(Base):
 
     # Original preserved human experience fields (never deleted when extracted knowledge is edited)
     raw_description: Mapped[str] = mapped_column(Text, nullable=False)
+    symptoms_raw: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    incident_context: Mapped[str] = mapped_column(Text, default="", nullable=False)
     possible_causes: Mapped[str] = mapped_column(Text, default="", nullable=False)
     tools_used: Mapped[List[str]] = mapped_column(JSONBCompat(), default=list, nullable=False)
     solution_steps_raw: Mapped[str] = mapped_column(Text, default="", nullable=False)
     final_outcome: Mapped[str] = mapped_column(Text, default="", nullable=False)
     lessons_learned: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    warnings_raw: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    unknown_fields: Mapped[List[str]] = mapped_column(JSONBCompat(), default=list, nullable=False)
     keywords: Mapped[List[str]] = mapped_column(JSONBCompat(), default=list, nullable=False)
 
     # Voice capture metadata
@@ -103,7 +107,7 @@ class Experience(Base):
     audio_duration_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     audio_transcript: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
-    # Workflow status: draft | extracted | pending_review | approved | rejected
+    # Workflow status: draft | processing | extracted | pending_review | approved | rejected
     status: Mapped[str] = mapped_column(String(30), default="pending_review", nullable=False, index=True)
     is_demo_synthetic: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     source_reference: Mapped[str] = mapped_column(String(255), default="", nullable=False)
@@ -124,6 +128,9 @@ class Experience(Base):
     department: Mapped["Department"] = relationship(back_populates="experiences")
     extracted_knowledge: Mapped[Optional["ExtractedKnowledge"]] = relationship(
         back_populates="experience", uselist=False, cascade="all, delete-orphan"
+    )
+    revisions: Mapped[List["KnowledgeRevision"]] = relationship(
+        back_populates="experience", cascade="all, delete-orphan", order_by="KnowledgeRevision.created_at.desc()"
     )
     embedding_record: Mapped[Optional["ExperienceEmbedding"]] = relationship(
         back_populates="experience", uselist=False, cascade="all, delete-orphan"
@@ -148,6 +155,7 @@ class ExtractedKnowledge(Base):
         GUID(), ForeignKey("experiences.id", ondelete="CASCADE"), unique=True, nullable=False
     )
     problem: Mapped[str] = mapped_column(Text, nullable=False)
+    context: Mapped[str] = mapped_column(Text, default="", nullable=False)
     root_cause: Mapped[str] = mapped_column(Text, default="", nullable=False)
     symptoms: Mapped[List[str]] = mapped_column(JSONBCompat(), default=list, nullable=False)
     tools: Mapped[List[str]] = mapped_column(JSONBCompat(), default=list, nullable=False)
@@ -155,6 +163,7 @@ class ExtractedKnowledge(Base):
     outcome: Mapped[str] = mapped_column(Text, default="", nullable=False)
     lessons_learned: Mapped[List[str]] = mapped_column(JSONBCompat(), default=list, nullable=False)
     warnings: Mapped[List[str]] = mapped_column(JSONBCompat(), default=list, nullable=False)
+    missing_information: Mapped[List[str]] = mapped_column(JSONBCompat(), default=list, nullable=False)
     keywords: Mapped[List[str]] = mapped_column(JSONBCompat(), default=list, nullable=False)
 
     # ai_extracted | pending_review | human_approved | draft | rejected
@@ -175,6 +184,26 @@ class ExtractedKnowledge(Base):
 
     experience: Mapped["Experience"] = relationship(back_populates="extracted_knowledge")
     reviewer: Mapped[Optional["User"]] = relationship(foreign_keys=[reviewed_by])
+
+
+class KnowledgeRevision(Base):
+    __tablename__ = "knowledge_revisions"
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
+    experience_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("experiences.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    edited_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+        GUID(), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    editor_email: Mapped[str] = mapped_column(String(255), default="", nullable=False)
+    action: Mapped[str] = mapped_column(String(50), nullable=False)
+    snapshot: Mapped[dict[str, Any]] = mapped_column(JSONBCompat(), default=dict, nullable=False)
+    notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    experience: Mapped["Experience"] = relationship(back_populates="revisions")
 
 
 class ExperienceEmbedding(Base):
@@ -231,6 +260,9 @@ class Question(Base):
     )
     question_text: Mapped[str] = mapped_column(Text, nullable=False)
     department_filter: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    parent_question_id: Mapped[Optional[uuid.UUID]] = mapped_column(GUID(), nullable=True)
+    clarification_context: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    parsed_intent: Mapped[dict[str, Any]] = mapped_column(JSONBCompat(), default=dict, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     user: Mapped[Optional["User"]] = relationship(back_populates="questions")
@@ -246,13 +278,21 @@ class Answer(Base):
     question_id: Mapped[uuid.UUID] = mapped_column(
         GUID(), ForeignKey("questions.id", ondelete="CASCADE"), unique=True, nullable=False
     )
-    # grounded | partial | insufficient
+    # grounded | partial | insufficient | clarification_needed
     status: Mapped[str] = mapped_column(String(30), nullable=False)
     summary: Mapped[str] = mapped_column(Text, default="", nullable=False)
     proposed_solution: Mapped[str] = mapped_column(Text, default="", nullable=False)
     execution_steps: Mapped[List[str]] = mapped_column(JSONBCompat(), default=list, nullable=False)
     warnings: Mapped[List[str]] = mapped_column(JSONBCompat(), default=list, nullable=False)
+    clarifying_questions: Mapped[List[str]] = mapped_column(JSONBCompat(), default=list, nullable=False)
+    disambiguation_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    cause_comparison: Mapped[List[dict[str, Any]]] = mapped_column(JSONBCompat(), default=list, nullable=False)
+    processing_stages: Mapped[List[dict[str, Any]]] = mapped_column(JSONBCompat(), default=list, nullable=False)
     confidence_score: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    source_reliability_score: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    response_time_ms: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    search_started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    answer_ready_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     is_demo_mode: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     ai_provider_used: Mapped[str] = mapped_column(String(60), default="demo", nullable=False)
     refusal_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -278,7 +318,11 @@ class AnswerSource(Base):
     similarity_score: Mapped[float] = mapped_column(Float, nullable=False)
     rank: Mapped[int] = mapped_column(Integer, nullable=False)
     matched_excerpt: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    match_reason: Mapped[str] = mapped_column(Text, default="", nullable=False)
     expert_name: Mapped[str] = mapped_column(String(150), default="", nullable=False)
+    knowledge_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    experience_created_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    claim_verified: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     answer: Mapped["Answer"] = relationship(back_populates="sources")
     experience: Mapped["Experience"] = relationship()
@@ -316,10 +360,47 @@ class EvaluationResult(Base):
     retrieved_experience_ids: Mapped[List[str]] = mapped_column(JSONBCompat(), default=list, nullable=False)
     top_similarity_score: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     is_correct: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    source_verified: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    problem_understood: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    response_time_ms: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     match_details: Mapped[str] = mapped_column(Text, default="", nullable=False)
     evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     evaluation_question: Mapped["EvaluationQuestion"] = relationship(back_populates="results")
+
+
+class ResolutionComparison(Base):
+    __tablename__ = "resolution_comparisons"
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        GUID(), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    case_title: Mapped[str] = mapped_column(String(255), nullable=False)
+    question_text: Mapped[str] = mapped_column(Text, nullable=False)
+    traditional_seconds: Mapped[float] = mapped_column(Float, nullable=False)
+    ai_seconds: Mapped[float] = mapped_column(Float, nullable=False)
+    time_reduction_percent: Mapped[float] = mapped_column(Float, nullable=False)
+    found_verified_source: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class UserFeedback(Base):
+    __tablename__ = "user_feedback"
+
+    id: Mapped[uuid.UUID] = mapped_column(GUID(), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        GUID(), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    tester_name: Mapped[str] = mapped_column(String(150), nullable=False)
+    task_completed: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    found_solution: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    question_formulation_easy: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    time_to_solution_seconds: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    difficulty_faced: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    suggested_improvement: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
 class ActivityLog(Base):

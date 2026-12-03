@@ -2,25 +2,28 @@
 
 ## Core Principles
 
-- **UUID Primary Keys** across all 13 tables (`GUID` dialect-aware type: PostgreSQL `UUID` / SQLite `CHAR(36)`).
-- **Separation of Raw Source & Extracted Knowledge**: Editing `extracted_knowledge` increments `version` and never deletes or overwrites `experiences.raw_description`.
-- **Approval Gate**: `experiences.status` (`draft`, `extracted`, `pending_review`, `approved`, `rejected`) enforces strict isolation before institutional retrieval.
-- **pgvector & JSONB**: Production/Docker uses PostgreSQL 16 with `pgvector` (`Vector(384)`) and `JSONB` columns, plus GIN full-text indexing (`database/init.sql`).
+- **UUID Primary Keys** across all 16 tables (`GUID` dialect-aware type: PostgreSQL `UUID` / SQLite `CHAR(36)`).
+- **Separation of Raw Source & Extracted Knowledge**: Editing `extracted_knowledge` increments `version`, appends a snapshot to `knowledge_revisions`, and never deletes or overwrites `experiences.raw_description`.
+- **Approval Gate**: `experiences.status` (`draft`, `processing`, `extracted`, `pending_review`, `approved`, `rejected`) enforces strict isolation before institutional retrieval.
+- **Safe Schema Evolution**: `init_db()` runs `_sync_missing_columns()` to safely add new columns to existing SQLite or PostgreSQL databases without data loss.
 
-## Tables
+## Tables (16 Total)
 
 | Table | Purpose |
 |---|---|
 | `roles` | RBAC definitions (`expert`, `employee`, `admin`) |
-| `departments` | Organizational domains (Maintenance, Electrical, Networks, Operations, IT Support) |
+| `departments` | Organizational domains |
 | `users` | Authenticated accounts with Argon2id password hashes |
-| `experiences` | Original captured expert narratives, audio metadata, and approval status |
-| `extracted_knowledge` | Structured AI/human-reviewed knowledge cards linked 1:1 to `experiences` |
-| `experience_embeddings` | 384-d semantic vectors (`Vector(384)`) and searchable composite text |
-| `experience_relationships` | Directed/weighted semantic links (`similarity_score`, `similarities`, `differences`) |
-| `questions` | Natural-language queries asked in the AI Knowledge Assistant |
-| `answers` | Grounded / partial / refused structured responses with `confidence_score` |
-| `answer_sources` | Traceable join linking each `answer` to cited `experiences` and relevance rank |
-| `evaluation_questions` | 10 benchmark questions with reference answers and expected source IDs |
-| `evaluation_results` | Timestamped benchmark run outcomes (`run_id`, `is_correct`, `top_similarity_score`) |
-| `activity_logs` | Security and workflow audit trail (sanitized against secrets/passwords) |
+| `experiences` | Original captured expert narratives, symptoms, context, warnings, unknown flags, and approval status |
+| `extracted_knowledge` | Structured knowledge cards (`problem`, `context`, `root_cause`, `missing_information`, etc.) |
+| `knowledge_revisions` | Full versioned audit trail of extractions, edits, approvals, and rejections |
+| `experience_embeddings` | 384-d semantic vectors (`Vector(384)`) and composite searchable text |
+| `experience_relationships` | Weighted semantic links (`similarity_score`, `similarities`, `differences`) |
+| `questions` | User queries, clarification context, and `parsed_intent` |
+| `answers` | Grounded / partial / clarification_needed / refused responses, stage timings, & `source_reliability_score` |
+| `answer_sources` | Traceable citations (`experience_id`, `expert_name`, `knowledge_version`, `match_reason`, `claim_verified`) |
+| `evaluation_questions` | 10 baseline benchmark questions |
+| `evaluation_results` | Timestamped benchmark run outcomes (`is_correct`, `source_verified`, `problem_understood`, `response_time_ms`) |
+| `resolution_comparisons` | Traditional manual search vs. HUMAN MEMORY AI resolution speed measurements |
+| `user_feedback` | Structured user testing evaluation responses |
+| `activity_logs` | Security and workflow audit trail (sanitized against secrets) |

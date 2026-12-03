@@ -9,7 +9,7 @@ from app.models.entities import Experience, ExperienceEmbedding, ExtractedKnowle
 
 
 class EmbeddingService:
-    """Service C: Generates and stores semantic vector embeddings for experiences."""
+    """Service C: Generates and stores semantic vector embeddings across problems, causes, symptoms, and solutions."""
 
     def __init__(self, provider: Optional[BaseAIProvider] = None):
         self.provider = provider or get_ai_provider()
@@ -24,11 +24,14 @@ class EmbeddingService:
             experience.problem_type,
             experience.expert_name,
             experience.raw_description,
+            getattr(experience, "symptoms_raw", "") or "",
+            getattr(experience, "incident_context", "") or "",
             experience.audio_transcript or "",
             experience.possible_causes,
             experience.solution_steps_raw,
             experience.final_outcome,
             experience.lessons_learned,
+            getattr(experience, "warnings_raw", "") or "",
             " ".join(experience.tools_used or []),
             " ".join(experience.keywords or []),
         ]
@@ -36,6 +39,7 @@ class EmbeddingService:
             parts.extend(
                 [
                     extracted.problem,
+                    getattr(extracted, "context", "") or "",
                     extracted.root_cause,
                     " ".join(extracted.symptoms or []),
                     " ".join(extracted.tools or []),

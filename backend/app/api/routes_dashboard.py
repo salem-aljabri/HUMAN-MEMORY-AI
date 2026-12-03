@@ -16,6 +16,7 @@ from app.models.entities import (
     EvaluationResult,
     Experience,
     Question,
+    ResolutionComparison,
     User,
 )
 from app.schemas import DashboardStatsOut, DomainStat, GrowthPoint
@@ -33,7 +34,7 @@ def get_dashboard_stats(
     approved_exp = db.query(Experience).filter(Experience.status == "approved").count()
     pending_exp = (
         db.query(Experience)
-        .filter(Experience.status.in_(["pending_review", "extracted"]))
+        .filter(Experience.status.in_(["pending_review", "extracted", "processing"]))
         .count()
     )
     draft_rejected = (
@@ -43,7 +44,6 @@ def get_dashboard_stats(
     )
     total_questions = db.query(Question).count()
 
-    # Retrieval success rate ONLY from real executed evaluation runs
     latest_eval = (
         db.query(EvaluationResult)
         .order_by(EvaluationResult.evaluated_at.desc())
@@ -51,6 +51,7 @@ def get_dashboard_stats(
     )
     eval_has_run = latest_eval is not None
     retrieval_rate = None
+    source_rel_rate = None
     if latest_eval:
         run_rows = (
             db.query(EvaluationResult)
@@ -59,7 +60,17 @@ def get_dashboard_stats(
         )
         if run_rows:
             correct = sum(1 for r in run_rows if r.is_correct)
+            src_ok = sum(1 for r in run_rows if getattr(r, "source_verified", True))
             retrieval_rate = round((correct / len(run_rows)) * 100, 1)
+            source_rel_rate = round((src_ok / len(run_rows)) * 100, 1)
+
+    speed_rows = db.query(ResolutionComparison).all()
+    avg_time_reduction = None
+    if speed_rows:
+        avg_trad = sum(r.traditional_seconds for r in speed_rows) / len(speed_rows)
+        avg_ai = sum(r.ai_seconds for r in speed_rows) / len(speed_rows)
+        if avg_trad > 0:
+            avg_time_reduction = round(((avg_trad - avg_ai) / avg_trad) * 100, 1)
 
     role_name = current_user.role.name if current_user.role else "employee"
     exp_q = db.query(Experience).options(
@@ -103,7 +114,6 @@ def get_dashboard_stats(
         for r in dept_rows
     ]
 
-    # Knowledge growth over time grouped by date label from real Experience.created_at
     all_exps = db.query(Experience.created_at, Experience.status).order_by(
         Experience.created_at.asc()
     ).all()
@@ -130,6 +140,8 @@ def get_dashboard_stats(
         draft_or_rejected_experiences=draft_rejected,
         total_questions_asked=total_questions,
         retrieval_success_rate=retrieval_rate,
+        source_reliability_rate=source_rel_rate,
+        avg_time_reduction_percent=avg_time_reduction,
         evaluation_has_run=eval_has_run,
         ai_mode=provider.provider_name,
         is_demo_mode=provider.is_demo_mode,

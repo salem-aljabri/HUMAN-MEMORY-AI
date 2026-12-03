@@ -82,6 +82,7 @@ class UserRoleUpdate(BaseModel):
 # ---------- Experiences & Extracted Knowledge ----------
 class ExtractedKnowledgeBase(BaseModel):
     problem: str
+    context: str = ""
     root_cause: str = ""
     symptoms: List[str] = Field(default_factory=list)
     tools: List[str] = Field(default_factory=list)
@@ -89,6 +90,7 @@ class ExtractedKnowledgeBase(BaseModel):
     outcome: str = ""
     lessons_learned: List[str] = Field(default_factory=list)
     warnings: List[str] = Field(default_factory=list)
+    missing_information: List[str] = Field(default_factory=list)
     keywords: List[str] = Field(default_factory=list)
 
 
@@ -112,17 +114,51 @@ class ExtractedKnowledgeOut(ExtractedKnowledgeBase):
     model_config = {"from_attributes": True}
 
 
+class KnowledgeRevisionOut(BaseModel):
+    id: uuid.UUID
+    experience_id: uuid.UUID
+    version: int
+    editor_email: str
+    action: str
+    snapshot: Dict[str, Any]
+    notes: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class CompletenessCheckRequest(BaseModel):
+    raw_description: str = ""
+    symptoms_raw: str = ""
+    incident_context: str = ""
+    possible_causes: str = ""
+    solution_steps_raw: str = ""
+    final_outcome: str = ""
+    warnings_raw: str = ""
+    unknown_fields: List[str] = Field(default_factory=list)
+
+
+class CompletenessCheckOut(BaseModel):
+    is_complete: bool
+    missing_prompts: List[str]
+    completeness_score: float
+
+
 class ExperienceCreate(BaseModel):
     title: str = Field(min_length=3, max_length=255)
     expert_name: str = Field(min_length=2, max_length=150)
     department_id: uuid.UUID
     problem_type: str = Field(min_length=2, max_length=150)
     raw_description: str = Field(min_length=10)
+    symptoms_raw: str = ""
+    incident_context: str = ""
     possible_causes: str = ""
     tools_used: List[str] = Field(default_factory=list)
     solution_steps_raw: str = ""
     final_outcome: str = ""
     lessons_learned: str = ""
+    warnings_raw: str = ""
+    unknown_fields: List[str] = Field(default_factory=list)
     keywords: List[str] = Field(default_factory=list)
     capture_method: str = Field(default="text", pattern="^(text|voice)$")
     audio_transcript: Optional[str] = None
@@ -136,11 +172,15 @@ class ExperienceUpdate(BaseModel):
     department_id: Optional[uuid.UUID] = None
     problem_type: Optional[str] = None
     raw_description: Optional[str] = Field(default=None, min_length=10)
+    symptoms_raw: Optional[str] = None
+    incident_context: Optional[str] = None
     possible_causes: Optional[str] = None
     tools_used: Optional[List[str]] = None
     solution_steps_raw: Optional[str] = None
     final_outcome: Optional[str] = None
     lessons_learned: Optional[str] = None
+    warnings_raw: Optional[str] = None
+    unknown_fields: Optional[List[str]] = None
     keywords: Optional[List[str]] = None
     audio_transcript: Optional[str] = None
 
@@ -160,11 +200,15 @@ class ExperienceOut(BaseModel):
     department_name_en: str = ""
     problem_type: str
     raw_description: str
+    symptoms_raw: str = ""
+    incident_context: str = ""
     possible_causes: str
     tools_used: List[str]
     solution_steps_raw: str
     final_outcome: str
     lessons_learned: str
+    warnings_raw: str = ""
+    unknown_fields: List[str] = Field(default_factory=list)
     keywords: List[str]
     capture_method: str
     audio_duration_seconds: Optional[int] = None
@@ -212,9 +256,24 @@ class RelatedGraphOut(BaseModel):
 
 
 # ---------- AI Assistant ----------
+class SmartSuggestRequest(BaseModel):
+    draft_query: str = ""
+
+
+class SmartSuggestOut(BaseModel):
+    original_query: str
+    is_underspecified: bool
+    missing_details: List[str]
+    suggested_rewrite: str
+    related_prompts: List[str]
+    detected_domain: str
+
+
 class AskRequest(BaseModel):
     question: str = Field(min_length=3, max_length=1000)
     department_filter: Optional[str] = None
+    clarification_context: str = ""
+    parent_question_id: Optional[uuid.UUID] = None
 
 
 class AnswerSourceOut(BaseModel):
@@ -226,18 +285,48 @@ class AnswerSourceOut(BaseModel):
     similarity_score: float
     rank: int
     matched_excerpt: str
+    match_reason: str = ""
+    original_problem: str = ""
+    recorded_solution: str = ""
+    knowledge_version: int = 1
+    experience_created_at: Optional[datetime] = None
+    claim_verified: bool = True
     is_demo_synthetic: bool
+
+
+class ProcessingStageOut(BaseModel):
+    stage: str
+    label_ar: str
+    label_en: str
+    status: str
+    duration_ms: int
+
+
+class CauseComparisonItem(BaseModel):
+    experience_id: str
+    title: str
+    root_cause: str
+    context: str
+    solution_summary: str
+    difference_note: str
 
 
 class AskResponse(BaseModel):
     question_id: uuid.UUID
     question_text: str
-    status: str  # grounded | partial | insufficient
+    status: str  # grounded | partial | insufficient | clarification_needed
     summary: str
     proposed_solution: str
     execution_steps: List[str]
     warnings: List[str]
+    clarifying_questions: List[str] = Field(default_factory=list)
+    disambiguation_note: Optional[str] = None
+    cause_comparison: List[CauseComparisonItem] = Field(default_factory=list)
+    processing_stages: List[ProcessingStageOut] = Field(default_factory=list)
+    parsed_intent: Dict[str, Any] = Field(default_factory=dict)
     confidence_score: float
+    source_reliability_score: float = 0.0
+    response_time_ms: Optional[int] = None
     is_demo_mode: bool
     ai_provider_used: str
     refusal_message: Optional[str] = None
@@ -246,7 +335,7 @@ class AskResponse(BaseModel):
     created_at: datetime
 
 
-# ---------- Evaluation Center ----------
+# ---------- Evaluation Center, Speed & User Testing ----------
 class EvaluationQuestionOut(BaseModel):
     id: uuid.UUID
     question_text: str
@@ -269,6 +358,9 @@ class EvaluationResultOut(BaseModel):
     retrieved_titles: List[str]
     top_similarity_score: float
     is_correct: bool
+    source_verified: bool = True
+    problem_understood: bool = True
+    response_time_ms: int = 0
     match_details: str
     evaluated_at: datetime
 
@@ -280,8 +372,84 @@ class EvaluationSummaryOut(BaseModel):
     correct_count: int
     incorrect_count: int
     accuracy_percent: Optional[float] = None
+    source_reliability_percent: Optional[float] = None
+    problem_understanding_percent: Optional[float] = None
+    avg_response_time_ms: Optional[float] = None
     evaluated_at: Optional[datetime] = None
     results: List[EvaluationResultOut]
+
+
+class ExtendedCaseResult(BaseModel):
+    case_name: str
+    category: str
+    query: str
+    expected_behavior: str
+    actual_status: str
+    passed: bool
+    details: str
+
+
+class ExtendedEvaluationOut(BaseModel):
+    total_cases: int
+    passed_cases: int
+    pass_rate_percent: float
+    cases: List[ExtendedCaseResult]
+
+
+class ResolutionComparisonCreate(BaseModel):
+    case_title: str = Field(min_length=2, max_length=255)
+    question_text: str = Field(min_length=3)
+    traditional_seconds: float = Field(gt=0)
+    ai_seconds: Optional[float] = Field(default=None, gt=0)
+    notes: str = ""
+
+
+class ResolutionComparisonOut(BaseModel):
+    id: uuid.UUID
+    case_title: str
+    question_text: str
+    traditional_seconds: float
+    ai_seconds: float
+    time_reduction_percent: float
+    found_verified_source: bool
+    notes: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class ResolutionSpeedSummaryOut(BaseModel):
+    has_measurements: bool
+    total_comparisons: int
+    avg_traditional_seconds: Optional[float] = None
+    avg_ai_seconds: Optional[float] = None
+    avg_time_reduction_percent: Optional[float] = None
+    items: List[ResolutionComparisonOut]
+
+
+class UserFeedbackCreate(BaseModel):
+    tester_name: str = Field(min_length=2, max_length=150)
+    task_completed: bool
+    found_solution: bool
+    question_formulation_easy: bool
+    time_to_solution_seconds: int = Field(ge=1)
+    difficulty_faced: str = ""
+    suggested_improvement: str = ""
+
+
+class UserFeedbackOut(UserFeedbackCreate):
+    id: uuid.UUID
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class UserFeedbackSummaryOut(BaseModel):
+    total_responses: int
+    task_completion_rate: Optional[float] = None
+    solution_found_rate: Optional[float] = None
+    avg_time_seconds: Optional[float] = None
+    items: List[UserFeedbackOut]
 
 
 # ---------- Dashboard & Admin ----------
@@ -304,6 +472,8 @@ class DashboardStatsOut(BaseModel):
     draft_or_rejected_experiences: int
     total_questions_asked: int
     retrieval_success_rate: Optional[float] = None
+    source_reliability_rate: Optional[float] = None
+    avg_time_reduction_percent: Optional[float] = None
     evaluation_has_run: bool
     ai_mode: str
     is_demo_mode: bool

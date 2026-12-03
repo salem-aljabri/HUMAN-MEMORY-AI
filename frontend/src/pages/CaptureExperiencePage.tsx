@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
+  AlertCircle,
+  CheckCircle2,
   FileText,
   Mic,
   MicOff,
@@ -15,6 +17,7 @@ import { api } from "@/services/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useToast } from "@/contexts/ToastContext";
+import type { CompletenessCheckResult } from "@/types";
 
 export function CaptureExperiencePage() {
   const { user } = useAuth();
@@ -34,12 +37,17 @@ export function CaptureExperiencePage() {
   const [departmentId, setDepartmentId] = useState("");
   const [problemType, setProblemType] = useState("");
   const [rawDescription, setRawDescription] = useState("");
+  const [symptomsRaw, setSymptomsRaw] = useState("");
+  const [incidentContext, setIncidentContext] = useState("");
   const [possibleCauses, setPossibleCauses] = useState("");
   const [toolsText, setToolsText] = useState("");
   const [solutionStepsRaw, setSolutionStepsRaw] = useState("");
   const [finalOutcome, setFinalOutcome] = useState("");
   const [lessonsLearned, setLessonsLearned] = useState("");
+  const [warningsRaw, setWarningsRaw] = useState("");
   const [keywordsText, setKeywordsText] = useState("");
+  const [unknownFields, setUnknownFields] = useState<string[]>([]);
+  const [completeness, setCompleteness] = useState<CompletenessCheckResult | null>(null);
 
   // Voice recording & transcription state
   const [isRecording, setIsRecording] = useState(false);
@@ -65,20 +73,49 @@ export function CaptureExperiencePage() {
     };
   }, []);
 
+  const toggleUnknown = (fieldKey: string) => {
+    setUnknownFields((prev) =>
+      prev.includes(fieldKey) ? prev.filter((k) => k !== fieldKey) : [...prev, fieldKey]
+    );
+  };
+
+  const runCompletenessCheck = async () => {
+    try {
+      const res = await api.checkCompleteness({
+        raw_description: rawDescription,
+        symptoms_raw: symptomsRaw,
+        incident_context: incidentContext,
+        possible_causes: possibleCauses,
+        solution_steps_raw: solutionStepsRaw,
+        final_outcome: finalOutcome,
+        warnings_raw: warningsRaw,
+        unknown_fields: unknownFields,
+      });
+      setCompleteness(res);
+    } catch (err) {
+      notify((err as Error).message, "error");
+    }
+  };
+
   const prefillSample = () => {
     setTitle("توقف حساس التدفق في خط التبريد الثانوي بسبب تراكم الأملاح");
     setProblemType("عطل أجهزة قياس وتبريد");
     setRawDescription(
       "لاحظنا توقف قراءة حساس التدفق في خط التبريد الثانوي وإطلاق إنذار توقف الضخ رغم استمرار عمل المضخة. تبين وجود ترسبات أملاح كلسية على ريشة الحساس الميكانيكية."
     );
-    setPossibleCauses("تراكم أملاح وترسبات في خط التبريد لعدم وجود فلتر قبل حساس التدفق.");
+    setSymptomsRaw("إنذار توقف الضخ الكاذب\nتوقف قراءة التدفق على الشاشة");
+    setIncidentContext("أثناء التشغيل الصيفي المستمر مع ارتفاع نسبة عسر المياه");
+    setPossibleCauses("تراكم أملاح وترسبات كلسية في خط التبريد لعدم وجود فلتر قبل حساس التدفق.");
     setToolsText("مفاتيح فك، محلول إزالة تكلسات، ملتميتر، حساس تدفق احتياطي");
     setSolutionStepsRaw(
       "1. عزل خط التبريد الفرعي وإيقاف المضخة.\n2. فك حساس التدفق وتنظيف الريشة بمحلول إزالة التكلسات.\n3. التحقق من استجابة الإشارة بالملتميتر وإعادة التركيب."
     );
     setFinalOutcome("عادت قراءة التدفق للانتظام وتوقف الإنذار الكاذب.");
     setLessonsLearned("تنظيف حساسات التدفق كل 3 أشهر وتجنب استخدام أدوات حادة على ريشة الحساس.");
+    setWarningsRaw("لا تستخدم أداة معدنية حادة لتنظيف ريشة الحساس حتى لا يتلف المستشعر المغناطيسي.");
     setKeywordsText("حساس التدفق, التبريد, تكلسات, صيانة");
+    setUnknownFields([]);
+    setCompleteness(null);
   };
 
   const startRecording = async () => {
@@ -154,6 +191,8 @@ export function CaptureExperiencePage() {
         department_id: departmentId,
         problem_type: problemType,
         raw_description: rawDescription,
+        symptoms_raw: symptomsRaw,
+        incident_context: incidentContext,
         possible_causes: possibleCauses,
         tools_used: toolsText
           .split(/[,،]+/)
@@ -162,6 +201,8 @@ export function CaptureExperiencePage() {
         solution_steps_raw: solutionStepsRaw,
         final_outcome: finalOutcome,
         lessons_learned: lessonsLearned,
+        warnings_raw: warningsRaw,
+        unknown_fields: unknownFields,
         keywords: keywordsText
           .split(/[,،]+/)
           .map((s) => s.trim())
@@ -194,19 +235,56 @@ export function CaptureExperiencePage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold text-white">
-            {ar ? "تسجيل خبرة عملية جديدة" : "Capture Expert Experience"}
+            {ar ? "تسجيل خبرة عملية متكاملة" : "Capture Expert Experience"}
           </h1>
           <p className="mt-1 text-sm text-slate-400">
             {ar
-              ? "حوّل تجربتك الميدانية نصيًا أو صوتيًا إلى معرفة منظمة جاهزة للاستخلاص والمراجعة البشرية."
-              : "Record operational expertise via text or voice before AI extraction and human review."}
+              ? "سجّل المشكلة والأعراض والظروف والحل والتحذيرات مع إمكانية فحص اكتمال المعرفة قبل الاستخلاص."
+              : "Record problem, symptoms, context, solution, and warnings with completeness validation."}
           </p>
         </div>
-        <button type="button" onClick={prefillSample} className="btn-secondary text-xs">
-          <Wand2 className="h-4 w-4 text-[#38BDF8]" />
-          {ar ? "تعبئة مثال تجريبي سريع" : "Fill Sample Experience"}
-        </button>
+        <div className="flex gap-2">
+          <button type="button" onClick={runCompletenessCheck} className="btn-secondary text-xs">
+            <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+            {ar ? "فحص اكتمال المعرفة" : "Check Completeness"}
+          </button>
+          <button type="button" onClick={prefillSample} className="btn-secondary text-xs">
+            <Wand2 className="h-4 w-4 text-[#38BDF8]" />
+            {ar ? "تعبئة مثال تجريبي" : "Fill Sample"}
+          </button>
+        </div>
       </div>
+
+      {/* Completeness Guidance Banner (Phase 5.2) */}
+      {completeness && (
+        <div
+          className={`rounded-2xl border p-4 text-xs ${
+            completeness.is_complete
+              ? "border-emerald-500/40 bg-emerald-950/20 text-emerald-200"
+              : "border-amber-500/40 bg-amber-950/25 text-amber-200"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2 font-bold">
+            <span className="flex items-center gap-1.5">
+              {completeness.is_complete ? (
+                <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+              ) : (
+                <AlertCircle className="h-4 w-4 text-amber-400" />
+              )}
+              {ar
+                ? `نسبة اكتمال تفاصيل الخبرة: ${Math.round(completeness.completeness_score * 100)}%`
+                : `Completeness Score: ${Math.round(completeness.completeness_score * 100)}%`}
+            </span>
+          </div>
+          {!completeness.is_complete && (
+            <ul className="mt-2 space-y-1 text-amber-100">
+              {completeness.missing_prompts.map((msg, idx) => (
+                <li key={idx}>• {msg}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       {/* Mode Switcher */}
       <div className="grid grid-cols-2 gap-3 rounded-2xl border border-slate-800 bg-[#111C32] p-2">
@@ -218,7 +296,7 @@ export function CaptureExperiencePage() {
           }`}
         >
           <FileText className="h-4 w-4" />
-          {ar ? "1. الإدخال النصي المباشر" : "1. Text Capture"}
+          {ar ? "1. الإدخال النصي المنظم" : "1. Text Capture"}
         </button>
         <button
           type="button"
@@ -282,7 +360,7 @@ export function CaptureExperiencePage() {
 
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-slate-300">
-              {ar ? "النص المستخرج من الصوت (قابل للتعديل قبل التحليل)" : "Extracted Transcript (Editable before extraction)"}
+              {ar ? "النص المستخرج من الصوت (قابل للتعديل قبل التحليل)" : "Extracted Transcript (Editable)"}
             </label>
             <textarea
               rows={3}
@@ -292,7 +370,6 @@ export function CaptureExperiencePage() {
                 setRawDescription(e.target.value);
               }}
               className="input-dark"
-              placeholder={ar ? "سيظهر هنا النص المستخرج من الصوت ويمكنك تعديله..." : "Transcribed text will appear here..."}
             />
           </div>
         </div>
@@ -303,7 +380,7 @@ export function CaptureExperiencePage() {
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <label className="mb-1.5 block text-xs font-semibold text-slate-300">
-              {ar ? "عنوان التجربة *" : "Experience Title *"}
+              {ar ? "1. عنوان التجربة *" : "1. Experience Title *"}
             </label>
             <input
               required
@@ -316,26 +393,16 @@ export function CaptureExperiencePage() {
 
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-slate-300">
-              {ar ? "اسم الخبير *" : "Expert Name *"}
+              {ar ? "2. اسم الخبير أو المرجع *" : "2. Expert Name / Reference *"}
             </label>
-            <input
-              required
-              value={expertName}
-              onChange={(e) => setExpertName(e.target.value)}
-              className="input-dark"
-            />
+            <input required value={expertName} onChange={(e) => setExpertName(e.target.value)} className="input-dark" />
           </div>
 
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-slate-300">
-              {ar ? "القسم أو المجال *" : "Department / Domain *"}
+              {ar ? "3. المجال / القسم *" : "3. Department / Domain *"}
             </label>
-            <select
-              required
-              value={departmentId}
-              onChange={(e) => setDepartmentId(e.target.value)}
-              className="input-dark"
-            >
+            <select required value={departmentId} onChange={(e) => setDepartmentId(e.target.value)} className="input-dark">
               {departments.map((d) => (
                 <option key={d.id} value={d.id}>
                   {ar ? d.name_ar : d.name_en}
@@ -353,13 +420,13 @@ export function CaptureExperiencePage() {
               value={problemType}
               onChange={(e) => setProblemType(e.target.value)}
               className="input-dark"
-              placeholder={ar ? "مثال: عطل ميكانيكي / عطل شبكات / مشكلة طاقة" : "e.g., Mechanical Fault / Network Outage"}
+              placeholder={ar ? "عطل ميكانيكي / عطل شبكات / مشكلة طاقة" : "Mechanical / Network / Power"}
             />
           </div>
 
           <div className="sm:col-span-2">
             <label className="mb-1.5 block text-xs font-semibold text-slate-300">
-              {ar ? "وصف التجربة *" : "Experience Description *"}
+              {ar ? "4. وصف المشكلة والتجربة *" : "4. Problem Description *"}
             </label>
             <textarea
               required
@@ -367,69 +434,160 @@ export function CaptureExperiencePage() {
               value={rawDescription}
               onChange={(e) => setRawDescription(e.target.value)}
               className="input-dark"
-              placeholder={ar ? "اشرح ما حدث بالتفصيل..." : "Describe the incident and context in detail..."}
+              placeholder={ar ? "اشرح ما حدث بالتفصيل..." : "Describe what happened..."}
             />
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-semibold text-slate-300">
-              {ar ? "الأسباب المحتملة" : "Possible Causes"}
-            </label>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label className="text-xs font-semibold text-slate-300">
+                {ar ? "5. الأعراض المرصودة" : "5. Symptoms"}
+              </label>
+              <label className="flex cursor-pointer items-center gap-1 text-[11px] text-slate-400">
+                <input
+                  type="checkbox"
+                  checked={unknownFields.includes("symptoms_raw")}
+                  onChange={() => toggleUnknown("symptoms_raw")}
+                />
+                {ar ? "غير معروف" : "Unknown"}
+              </label>
+            </div>
+            <textarea
+              rows={2}
+              disabled={unknownFields.includes("symptoms_raw")}
+              value={symptomsRaw}
+              onChange={(e) => setSymptomsRaw(e.target.value)}
+              className="input-dark disabled:opacity-40"
+              placeholder={ar ? "صوت طقطقة، ارتفاع حرارة، فصل متكرر..." : "Noise, overheat, frequent trips..."}
+            />
+          </div>
+
+          <div>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label className="text-xs font-semibold text-slate-300">
+                {ar ? "6. الظروف التي ظهرت فيها المشكلة" : "6. Operating Conditions / Context"}
+              </label>
+              <label className="flex cursor-pointer items-center gap-1 text-[11px] text-slate-400">
+                <input
+                  type="checkbox"
+                  checked={unknownFields.includes("incident_context")}
+                  onChange={() => toggleUnknown("incident_context")}
+                />
+                {ar ? "غير معروف" : "Unknown"}
+              </label>
+            </div>
+            <textarea
+              rows={2}
+              disabled={unknownFields.includes("incident_context")}
+              value={incidentContext}
+              onChange={(e) => setIncidentContext(e.target.value)}
+              className="input-dark disabled:opacity-40"
+              placeholder={ar ? "أثناء ذروة التشغيل / بعد الصيانة الدورية..." : "During peak load / after maintenance..."}
+            />
+          </div>
+
+          <div>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label className="text-xs font-semibold text-slate-300">
+                {ar ? "7. السبب الجذري" : "7. Root Cause"}
+              </label>
+              <label className="flex cursor-pointer items-center gap-1 text-[11px] text-slate-400">
+                <input
+                  type="checkbox"
+                  checked={unknownFields.includes("possible_causes")}
+                  onChange={() => toggleUnknown("possible_causes")}
+                />
+                {ar ? "غير معروف" : "Unknown"}
+              </label>
+            </div>
             <textarea
               rows={3}
+              disabled={unknownFields.includes("possible_causes")}
               value={possibleCauses}
               onChange={(e) => setPossibleCauses(e.target.value)}
-              className="input-dark"
+              className="input-dark disabled:opacity-40"
             />
           </div>
 
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-slate-300">
-              {ar ? "الأدوات المستخدمة (مفصولة بفاصلة)" : "Tools Used (comma-separated)"}
+              {ar ? "8. الأدوات المستخدمة (مفصولة بفاصلة)" : "8. Tools Used (comma-separated)"}
             </label>
             <textarea
               rows={3}
               value={toolsText}
               onChange={(e) => setToolsText(e.target.value)}
               className="input-dark"
-              placeholder={ar ? "مقياس ضغط، ملتميتر، كاميرا حرارية" : "Pressure gauge, multimeter"}
             />
           </div>
 
           <div className="sm:col-span-2">
             <label className="mb-1.5 block text-xs font-semibold text-slate-300">
-              {ar ? "خطوات الحل" : "Solution Steps"}
+              {ar ? "9. خطوات الحل" : "9. Solution Steps"}
             </label>
             <textarea
-              rows={4}
+              rows={3}
               value={solutionStepsRaw}
               onChange={(e) => setSolutionStepsRaw(e.target.value)}
               className="input-dark"
-              placeholder={ar ? "اكتب كل خطوة في سطر مستقل..." : "One step per line..."}
             />
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-semibold text-slate-300">
-              {ar ? "النتيجة النهائية" : "Final Outcome"}
-            </label>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label className="text-xs font-semibold text-slate-300">
+                {ar ? "10. النتيجة النهائية" : "10. Final Outcome"}
+              </label>
+              <label className="flex cursor-pointer items-center gap-1 text-[11px] text-slate-400">
+                <input
+                  type="checkbox"
+                  checked={unknownFields.includes("final_outcome")}
+                  onChange={() => toggleUnknown("final_outcome")}
+                />
+                {ar ? "غير معروف" : "Unknown"}
+              </label>
+            </div>
             <textarea
-              rows={3}
+              rows={2}
+              disabled={unknownFields.includes("final_outcome")}
               value={finalOutcome}
               onChange={(e) => setFinalOutcome(e.target.value)}
-              className="input-dark"
+              className="input-dark disabled:opacity-40"
             />
           </div>
 
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-slate-300">
-              {ar ? "الدروس المستفادة" : "Lessons Learned"}
+              {ar ? "11. الدروس المستفادة" : "11. Lessons Learned"}
             </label>
             <textarea
-              rows={3}
+              rows={2}
               value={lessonsLearned}
               onChange={(e) => setLessonsLearned(e.target.value)}
               className="input-dark"
+            />
+          </div>
+
+          <div className="sm:col-span-2">
+            <div className="mb-1.5 flex items-center justify-between">
+              <label className="text-xs font-semibold text-slate-300">
+                {ar ? "12. الأخطاء التي يجب تجنبها (Warnings)" : "12. Mistakes to Avoid (Warnings)"}
+              </label>
+              <label className="flex cursor-pointer items-center gap-1 text-[11px] text-slate-400">
+                <input
+                  type="checkbox"
+                  checked={unknownFields.includes("warnings_raw")}
+                  onChange={() => toggleUnknown("warnings_raw")}
+                />
+                {ar ? "غير معروف" : "Unknown"}
+              </label>
+            </div>
+            <textarea
+              rows={2}
+              disabled={unknownFields.includes("warnings_raw")}
+              value={warningsRaw}
+              onChange={(e) => setWarningsRaw(e.target.value)}
+              className="input-dark disabled:opacity-40"
             />
           </div>
 
@@ -441,7 +599,6 @@ export function CaptureExperiencePage() {
               value={keywordsText}
               onChange={(e) => setKeywordsText(e.target.value)}
               className="input-dark"
-              placeholder={ar ? "مضخة، ضغط، صيانة" : "pump, pressure, maintenance"}
             />
           </div>
         </div>
@@ -450,13 +607,13 @@ export function CaptureExperiencePage() {
           <div className="flex items-center gap-2 text-xs text-slate-400">
             <Sparkles className="h-4 w-4 text-[#38BDF8]" />
             {ar
-              ? "سيتم استخلاص المعرفة تلقائيًا وإرسالها لمرحلة المراجعة البشرية قبل الاعتماد."
-              : "AI will extract structured knowledge for human review before approval."}
+              ? "لن تُتاح الخبرة للبحث قبل المراجعة البشرية والاعتماد."
+              : "Experience remains isolated from search until human approval."}
           </div>
           <button type="submit" disabled={submitting} className="btn-primary">
             <Send className="h-4 w-4" />
             {submitting
-              ? ar ? "جاري الحفظ والاستخلاص..." : "Saving & Extracting..."
+              ? ar ? "جاري الحفظ والاستخلاص..." : "Saving..."
               : ar ? "حفظ والانتقال لاستخلاص المعرفة" : "Submit & Extract Knowledge"}
           </button>
         </div>

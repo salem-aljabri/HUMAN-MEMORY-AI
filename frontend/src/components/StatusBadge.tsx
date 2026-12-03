@@ -1,4 +1,4 @@
-import { CheckCircle2, Clock, Cpu, FileEdit, XCircle, FlaskConical } from "lucide-react";
+import { CheckCircle2, Clock, Cpu, FileEdit, FlaskConical, Loader2, XCircle } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 
 export function StatusBadge({ status }: { status: string }) {
@@ -16,6 +16,12 @@ export function StatusBadge({ status }: { status: string }) {
       labelEn: "Human Approved",
       cls: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
       icon: <CheckCircle2 className="h-3.5 w-3.5" />,
+    },
+    processing: {
+      labelAr: "قيد المعالجة",
+      labelEn: "Processing",
+      cls: "border-indigo-500/40 bg-indigo-500/15 text-indigo-300",
+      icon: <Loader2 className="h-3.5 w-3.5 animate-spin" />,
     },
     pending_review: {
       labelAr: "بانتظار المراجعة",

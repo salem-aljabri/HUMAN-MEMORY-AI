@@ -21,6 +21,7 @@ from app.models.entities import (
     EvaluationQuestion,
     Experience,
     ExtractedKnowledge,
+    KnowledgeRevision,
     Role,
     User,
 )
@@ -701,6 +702,7 @@ def seed_database(db: Session) -> None:
             ek = ExtractedKnowledge(
                 experience_id=exp.id,
                 problem=ext_data["problem"],
+                context=item.get("raw_description", "")[:140],
                 root_cause=ext_data["root_cause"],
                 symptoms=ext_data["symptoms"],
                 tools=ext_data["tools"],
@@ -708,6 +710,7 @@ def seed_database(db: Session) -> None:
                 outcome=ext_data["outcome"],
                 lessons_learned=ext_data["lessons_learned"],
                 warnings=ext_data["warnings"],
+                missing_information=[],
                 keywords=ext_data["keywords"],
                 review_badge="human_approved" if is_approved else "pending_review",
                 ai_provider_used="demo_local_engine",
@@ -719,6 +722,24 @@ def seed_database(db: Session) -> None:
             )
             db.add(ek)
             db.flush()
+
+            db.add(
+                KnowledgeRevision(
+                    experience_id=exp.id,
+                    version=1,
+                    edited_by=user_map["admin"].id if is_approved else user_map["expert"].id,
+                    editor_email=user_map["admin"].email if is_approved else user_map["expert"].email,
+                    action="approved" if is_approved else "extracted",
+                    snapshot={
+                        "problem": ek.problem,
+                        "context": ek.context,
+                        "root_cause": ek.root_cause,
+                        "outcome": ek.outcome,
+                    },
+                    notes="Initial seeded synthetic knowledge",
+                    created_at=created_ts,
+                )
+            )
 
             emb_svc.upsert_experience_embedding(db, exp, ek)
             created_experiences.append(exp)

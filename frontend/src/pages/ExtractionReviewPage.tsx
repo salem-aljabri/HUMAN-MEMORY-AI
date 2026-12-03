@@ -6,6 +6,7 @@ import {
   Cpu,
   Edit3,
   FileEdit,
+  History,
   RefreshCw,
   Save,
   XCircle,
@@ -34,10 +35,17 @@ export function ExtractionReviewPage() {
     experiences.find((e) => e.status !== "approved") ||
     experiences[0];
 
+  const { data: revisions = [] } = useQuery({
+    queryKey: ["experience-revisions", selected?.id],
+    queryFn: () => api.getExperienceRevisions(selected!.id),
+    enabled: Boolean(selected?.id),
+  });
+
   const [editing, setEditing] = useState(false);
   const [notes, setNotes] = useState("");
   const [form, setForm] = useState({
     problem: "",
+    context: "",
     root_cause: "",
     symptoms: "",
     tools: "",
@@ -45,6 +53,7 @@ export function ExtractionReviewPage() {
     outcome: "",
     lessons_learned: "",
     warnings: "",
+    missing_information: "",
     keywords: "",
   });
 
@@ -53,6 +62,7 @@ export function ExtractionReviewPage() {
       const ek = selected.extracted_knowledge;
       setForm({
         problem: ek.problem,
+        context: ek.context || "",
         root_cause: ek.root_cause,
         symptoms: (ek.symptoms || []).join("\n"),
         tools: (ek.tools || []).join(", "),
@@ -60,6 +70,7 @@ export function ExtractionReviewPage() {
         outcome: ek.outcome,
         lessons_learned: (ek.lessons_learned || []).join("\n"),
         warnings: (ek.warnings || []).join("\n"),
+        missing_information: (ek.missing_information || []).join("\n"),
         keywords: (ek.keywords || []).join(", "),
       });
       setNotes(ek.review_notes || "");
@@ -69,6 +80,7 @@ export function ExtractionReviewPage() {
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["experiences-all"] });
+    queryClient.invalidateQueries({ queryKey: ["experience-revisions", selected?.id] });
     queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
     queryClient.invalidateQueries({ queryKey: ["knowledge-search"] });
   };
@@ -113,6 +125,7 @@ export function ExtractionReviewPage() {
     mutationFn: () =>
       api.updateExtractedKnowledge(selected!.id, {
         problem: form.problem,
+        context: form.context,
         root_cause: form.root_cause,
         symptoms: form.symptoms.split("\n").map((s) => s.trim()).filter(Boolean),
         tools: form.tools.split(/[,،]+/).map((s) => s.trim()).filter(Boolean),
@@ -120,13 +133,14 @@ export function ExtractionReviewPage() {
         outcome: form.outcome,
         lessons_learned: form.lessons_learned.split("\n").map((s) => s.trim()).filter(Boolean),
         warnings: form.warnings.split("\n").map((s) => s.trim()).filter(Boolean),
+        missing_information: form.missing_information.split("\n").map((s) => s.trim()).filter(Boolean),
         keywords: form.keywords.split(/[,،]+/).map((s) => s.trim()).filter(Boolean),
         review_notes: notes,
       }),
     onSuccess: () => {
       setEditing(false);
       invalidate();
-      notify(ar ? "تم حفظ التعديلات على بطاقة المعرفة (مع بقاء النص الأصلي محفوظًا)" : "Knowledge card updated", "success");
+      notify(ar ? "تم حفظ التعديلات وتسجيلها في سجل المراجعات" : "Knowledge card updated & logged", "success");
     },
     onError: (e) => notify((e as Error).message, "error"),
   });
@@ -141,7 +155,7 @@ export function ExtractionReviewPage() {
       <div className="card-surface space-y-3 p-4 lg:col-span-4">
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
           <h2 className="text-sm font-bold text-white">
-            {ar ? "سجل الخبرات للمراجعة" : "Experiences Queue"}
+            {ar ? "سجل الخبرات للمراجعة البشرية" : "Human Review Queue"}
           </h2>
           <span className="rounded-full bg-[#2563EB]/20 px-2.5 py-0.5 text-xs font-bold text-[#38BDF8]">
             {experiences.length}
@@ -274,83 +288,47 @@ export function ExtractionReviewPage() {
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div>
                       <label className="mb-1 block text-xs text-slate-300">Problem</label>
-                      <textarea
-                        rows={3}
-                        value={form.problem}
-                        onChange={(e) => setForm({ ...form, problem: e.target.value })}
-                        className="input-dark"
-                      />
+                      <textarea rows={3} value={form.problem} onChange={(e) => setForm({ ...form, problem: e.target.value })} className="input-dark" />
                     </div>
                     <div>
                       <label className="mb-1 block text-xs text-slate-300">Root Cause</label>
-                      <textarea
-                        rows={3}
-                        value={form.root_cause}
-                        onChange={(e) => setForm({ ...form, root_cause: e.target.value })}
-                        className="input-dark"
-                      />
+                      <textarea rows={3} value={form.root_cause} onChange={(e) => setForm({ ...form, root_cause: e.target.value })} className="input-dark" />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 block text-xs text-slate-300">Context & Conditions</label>
+                      <input value={form.context} onChange={(e) => setForm({ ...form, context: e.target.value })} className="input-dark" />
                     </div>
                     <div>
                       <label className="mb-1 block text-xs text-slate-300">Symptoms (one per line)</label>
-                      <textarea
-                        rows={3}
-                        value={form.symptoms}
-                        onChange={(e) => setForm({ ...form, symptoms: e.target.value })}
-                        className="input-dark"
-                      />
+                      <textarea rows={3} value={form.symptoms} onChange={(e) => setForm({ ...form, symptoms: e.target.value })} className="input-dark" />
                     </div>
                     <div>
                       <label className="mb-1 block text-xs text-slate-300">Tools (comma separated)</label>
-                      <textarea
-                        rows={3}
-                        value={form.tools}
-                        onChange={(e) => setForm({ ...form, tools: e.target.value })}
-                        className="input-dark"
-                      />
+                      <textarea rows={3} value={form.tools} onChange={(e) => setForm({ ...form, tools: e.target.value })} className="input-dark" />
                     </div>
                     <div className="sm:col-span-2">
                       <label className="mb-1 block text-xs text-slate-300">Solution Steps (one per line)</label>
-                      <textarea
-                        rows={4}
-                        value={form.solution_steps}
-                        onChange={(e) => setForm({ ...form, solution_steps: e.target.value })}
-                        className="input-dark"
-                      />
+                      <textarea rows={4} value={form.solution_steps} onChange={(e) => setForm({ ...form, solution_steps: e.target.value })} className="input-dark" />
                     </div>
                     <div>
                       <label className="mb-1 block text-xs text-slate-300">Outcome</label>
-                      <textarea
-                        rows={2}
-                        value={form.outcome}
-                        onChange={(e) => setForm({ ...form, outcome: e.target.value })}
-                        className="input-dark"
-                      />
+                      <textarea rows={2} value={form.outcome} onChange={(e) => setForm({ ...form, outcome: e.target.value })} className="input-dark" />
                     </div>
                     <div>
                       <label className="mb-1 block text-xs text-slate-300">Warnings (one per line)</label>
-                      <textarea
-                        rows={2}
-                        value={form.warnings}
-                        onChange={(e) => setForm({ ...form, warnings: e.target.value })}
-                        className="input-dark"
-                      />
+                      <textarea rows={2} value={form.warnings} onChange={(e) => setForm({ ...form, warnings: e.target.value })} className="input-dark" />
                     </div>
                     <div>
                       <label className="mb-1 block text-xs text-slate-300">Lessons Learned (one per line)</label>
-                      <textarea
-                        rows={2}
-                        value={form.lessons_learned}
-                        onChange={(e) => setForm({ ...form, lessons_learned: e.target.value })}
-                        className="input-dark"
-                      />
+                      <textarea rows={2} value={form.lessons_learned} onChange={(e) => setForm({ ...form, lessons_learned: e.target.value })} className="input-dark" />
                     </div>
                     <div>
+                      <label className="mb-1 block text-xs text-slate-300">Missing Information (one per line)</label>
+                      <textarea rows={2} value={form.missing_information} onChange={(e) => setForm({ ...form, missing_information: e.target.value })} className="input-dark" />
+                    </div>
+                    <div className="sm:col-span-2">
                       <label className="mb-1 block text-xs text-slate-300">Keywords (comma separated)</label>
-                      <input
-                        value={form.keywords}
-                        onChange={(e) => setForm({ ...form, keywords: e.target.value })}
-                        className="input-dark"
-                      />
+                      <input value={form.keywords} onChange={(e) => setForm({ ...form, keywords: e.target.value })} className="input-dark" />
                     </div>
                   </div>
                 </div>
@@ -360,6 +338,37 @@ export function ExtractionReviewPage() {
                 <div className="p-6 text-center text-sm text-slate-400">
                   <Cpu className="mx-auto mb-2 h-6 w-6 text-[#38BDF8]" />
                   {ar ? "لم يتم استخلاص هذه التجربة بعد — اضغط إعادة التحليل." : "No extraction yet — click Re-analyze."}
+                </div>
+              )}
+            </div>
+
+            {/* Revision History (Phase 6) */}
+            <div className="card-surface p-5">
+              <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-white">
+                <History className="h-4 w-4 text-[#38BDF8]" />
+                {ar ? "سجل المراجعات والتعديلات (Revision History)" : "Knowledge Revision History"}
+              </h3>
+              {revisions.length === 0 ? (
+                <p className="text-xs text-slate-400">{ar ? "لا توجد تعديلات مسجلة بعد." : "No revisions recorded yet."}</p>
+              ) : (
+                <div className="space-y-2">
+                  {revisions.map((rev) => (
+                    <div
+                      key={rev.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-[#0B1120]/70 px-3.5 py-2.5 text-xs"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-md bg-[#2563EB]/20 px-2 py-0.5 font-mono text-[#38BDF8]">
+                          v{rev.version}
+                        </span>
+                        <span className="font-semibold text-white">{rev.action}</span>
+                        <span className="text-slate-400">• {rev.notes}</span>
+                      </div>
+                      <div className="text-[11px] text-slate-400" dir="ltr">
+                        {rev.editor_email} • {new Date(rev.created_at).toLocaleString()}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Generator
 
-from sqlalchemy import create_engine, event, text
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.core.config import get_settings
@@ -44,12 +44,72 @@ def get_db() -> Generator[Session, None, None]:
         db.close()
 
 
+def _sync_missing_columns() -> None:
+    """Safely add new columns to pre-existing tables without dropping data."""
+    insp = inspect(engine)
+    is_pg = engine.dialect.name == "postgresql"
+    json_type = "JSONB" if is_pg else "TEXT"
+    ts_type = "TIMESTAMPTZ" if is_pg else "DATETIME"
+    bool_false = "FALSE" if is_pg else "0"
+    bool_true = "TRUE" if is_pg else "1"
+
+    alter_specs = {
+        "experiences": [
+            ("symptoms_raw", "TEXT NOT NULL DEFAULT ''"),
+            ("incident_context", "TEXT NOT NULL DEFAULT ''"),
+            ("warnings_raw", "TEXT NOT NULL DEFAULT ''"),
+            ("unknown_fields", f"{json_type} NOT NULL DEFAULT '[]'"),
+        ],
+        "extracted_knowledge": [
+            ("context", "TEXT NOT NULL DEFAULT ''"),
+            ("missing_information", f"{json_type} NOT NULL DEFAULT '[]'"),
+        ],
+        "questions": [
+            ("parent_question_id", "CHAR(36)" if not is_pg else "UUID"),
+            ("clarification_context", "TEXT NOT NULL DEFAULT ''"),
+            ("parsed_intent", f"{json_type} NOT NULL DEFAULT '{{}}'"),
+        ],
+        "answers": [
+            ("clarifying_questions", f"{json_type} NOT NULL DEFAULT '[]'"),
+            ("disambiguation_note", "TEXT"),
+            ("cause_comparison", f"{json_type} NOT NULL DEFAULT '[]'"),
+            ("processing_stages", f"{json_type} NOT NULL DEFAULT '[]'"),
+            ("source_reliability_score", "FLOAT NOT NULL DEFAULT 0.0"),
+            ("response_time_ms", "INTEGER"),
+            ("search_started_at", ts_type),
+            ("answer_ready_at", ts_type),
+        ],
+        "answer_sources": [
+            ("match_reason", "TEXT NOT NULL DEFAULT ''"),
+            ("knowledge_version", "INTEGER NOT NULL DEFAULT 1"),
+            ("experience_created_at", ts_type),
+            ("claim_verified", f"BOOLEAN NOT NULL DEFAULT {bool_true}"),
+        ],
+        "evaluation_results": [
+            ("source_verified", f"BOOLEAN NOT NULL DEFAULT {bool_true}"),
+            ("problem_understood", f"BOOLEAN NOT NULL DEFAULT {bool_true}"),
+            ("response_time_ms", "INTEGER NOT NULL DEFAULT 0"),
+        ],
+    }
+
+    with engine.begin() as conn:
+        existing_tables = set(insp.get_table_names())
+        for table, columns in alter_specs.items():
+            if table not in existing_tables:
+                continue
+            existing_cols = {c["name"] for c in insp.get_columns(table)}
+            for col_name, col_ddl in columns:
+                if col_name not in existing_cols:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_ddl};"))
+        _ = bool_false
+
+
 def init_db() -> None:
-    """Create database tables and enable pgvector extension when using PostgreSQL."""
-    # Import models so metadata is populated
+    """Create database tables, enable pgvector on PostgreSQL, and sync columns."""
     import app.models.entities  # noqa: F401
 
     if not _is_sqlite:
         with engine.begin() as conn:
             conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector;"))
     Base.metadata.create_all(bind=engine)
+    _sync_missing_columns()

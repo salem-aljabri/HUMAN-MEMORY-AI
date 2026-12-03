@@ -6,8 +6,10 @@ import {
   CheckCircle2,
   Clock,
   Database,
+  Gauge,
   Layers,
   MessageSquareText,
+  ShieldCheck,
   Sparkles,
   TrendingUp,
 } from "lucide-react";
@@ -26,8 +28,8 @@ export function DashboardPage() {
 
   if (isLoading) {
     return (
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        {Array.from({ length: 5 }).map((_, i) => (
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
+        {Array.from({ length: 6 }).map((_, i) => (
           <div key={i} className="card-surface h-28 animate-pulse p-5" />
         ))}
       </div>
@@ -44,7 +46,7 @@ export function DashboardPage() {
 
   const statCards = [
     {
-      label: ar ? "إجمالي الخبرات المسجلة" : "Total Experiences",
+      label: ar ? "إجمالي الخبرات" : "Total Experiences",
       value: stats.total_experiences,
       icon: Database,
       color: "text-[#38BDF8]",
@@ -65,23 +67,35 @@ export function DashboardPage() {
       bg: "bg-amber-500/15",
     },
     {
-      label: ar ? "إجمالي الأسئلة المطروحة" : "Questions Asked",
+      label: ar ? "الأسئلة المطروحة" : "Questions Asked",
       value: stats.total_questions_asked,
       icon: MessageSquareText,
       color: "text-indigo-400",
       bg: "bg-indigo-500/15",
     },
     {
-      label: ar ? "نسبة نجاح الاسترجاع" : "Retrieval Success Rate",
+      label: ar ? "دقة الاسترجاع المقاسة" : "Retrieval Accuracy",
       value:
         stats.evaluation_has_run && stats.retrieval_success_rate !== null
           ? `${stats.retrieval_success_rate}%`
           : ar
-            ? "لم يُختبر بعد"
-            : "Not Run Yet",
+            ? "لم تُقَس بعد"
+            : "Not Measured",
       icon: Activity,
       color: stats.evaluation_has_run ? "text-emerald-400" : "text-slate-400",
       bg: stats.evaluation_has_run ? "bg-emerald-500/15" : "bg-slate-700/30",
+    },
+    {
+      label: ar ? "تقليل زمن الوصول" : "Time Reduction",
+      value:
+        stats.avg_time_reduction_percent !== null && stats.avg_time_reduction_percent !== undefined
+          ? `${stats.avg_time_reduction_percent}%`
+          : ar
+            ? "لم يُقَس بعد"
+            : "Not Measured",
+      icon: Gauge,
+      color: stats.avg_time_reduction_percent !== null ? "text-[#38BDF8]" : "text-slate-400",
+      bg: stats.avg_time_reduction_percent !== null ? "bg-[#38BDF8]/15" : "bg-slate-700/30",
     },
   ];
 
@@ -109,27 +123,35 @@ export function DashboardPage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:w-auto">
-            {[
-              { step: "1", title: ar ? "التقاط" : "Capture" },
-              { step: "2", title: ar ? "استخلاص" : "Extract" },
-              { step: "3", title: ar ? "اعتماد بشري" : "Approve" },
-              { step: "4", title: ar ? "إجابة موثقة" : "Grounded RAG" },
-            ].map((item) => (
-              <div
-                key={item.step}
-                className="rounded-xl border border-slate-700/70 bg-[#0B1120]/70 px-3.5 py-2.5 text-center"
-              >
-                <div className="text-[11px] font-bold text-[#38BDF8]">0{item.step}</div>
-                <div className="mt-0.5 text-xs font-semibold text-white">{item.title}</div>
+          <div className="flex flex-col gap-2.5 sm:items-end">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {[
+                { step: "1", title: ar ? "التقاط" : "Capture" },
+                { step: "2", title: ar ? "استخلاص" : "Extract" },
+                { step: "3", title: ar ? "اعتماد بشري" : "Approve" },
+                { step: "4", title: ar ? "إجابة موثقة" : "Grounded RAG" },
+              ].map((item) => (
+                <div
+                  key={item.step}
+                  className="rounded-xl border border-slate-700/70 bg-[#0B1120]/70 px-3 py-2 text-center"
+                >
+                  <div className="text-[11px] font-bold text-[#38BDF8]">0{item.step}</div>
+                  <div className="mt-0.5 text-xs font-semibold text-white">{item.title}</div>
+                </div>
+              ))}
+            </div>
+            {stats.source_reliability_rate !== null && stats.source_reliability_rate !== undefined && (
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                {ar ? `موثوقية المصادر المقاسة: ${stats.source_reliability_rate}%` : `Source Reliability: ${stats.source_reliability_rate}%`}
               </div>
-            ))}
+            )}
           </div>
         </div>
       </section>
 
       {/* KPI Cards */}
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
         {statCards.map((card) => {
           const Icon = card.icon;
           return (
@@ -140,7 +162,7 @@ export function DashboardPage() {
                   <Icon className={`h-4 w-4 ${card.color}`} />
                 </div>
               </div>
-              <div className="mt-3 text-2xl font-extrabold text-white">{card.value}</div>
+              <div className="mt-3 text-xl font-extrabold text-white">{card.value}</div>
             </div>
           );
         })}
@@ -148,7 +170,6 @@ export function DashboardPage() {
 
       {/* Charts Row */}
       <section className="grid gap-6 lg:grid-cols-12">
-        {/* Knowledge Growth Chart */}
         <div className="card-surface p-5 lg:col-span-7">
           <div className="mb-4 flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -175,15 +196,7 @@ export function DashboardPage() {
                 {[0, 0.25, 0.5, 0.75, 1].map((t) => {
                   const y = 155 - t * 130;
                   return (
-                    <line
-                      key={t}
-                      x1="30"
-                      x2="585"
-                      y1={y}
-                      y2={y}
-                      stroke="#1e293b"
-                      strokeDasharray="3 3"
-                    />
+                    <line key={t} x1="30" x2="585" y1={y} y2={y} stroke="#1e293b" strokeDasharray="3 3" />
                   );
                 })}
                 {(() => {
@@ -196,22 +209,8 @@ export function DashboardPage() {
                     .join(" ");
                   return (
                     <>
-                      <polyline
-                        fill="none"
-                        stroke="#38BDF8"
-                        strokeWidth="3"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        points={ptsTotal}
-                      />
-                      <polyline
-                        fill="none"
-                        stroke="#22C55E"
-                        strokeWidth="3"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        points={ptsApproved}
-                      />
+                      <polyline fill="none" stroke="#38BDF8" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" points={ptsTotal} />
+                      <polyline fill="none" stroke="#22C55E" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" points={ptsApproved} />
                       {growth.map((g, i) => {
                         const cx = 40 + i * stepX;
                         const cyT = 155 - (g.total / maxGrowth) * 130;
@@ -220,12 +219,7 @@ export function DashboardPage() {
                           <g key={g.label}>
                             <circle cx={cx} cy={cyT} r="4" fill="#38BDF8" />
                             <circle cx={cx} cy={cyA} r="4" fill="#22C55E" />
-                            <text
-                              x={cx}
-                              y="174"
-                              textAnchor="middle"
-                              className="fill-slate-400 text-[9px]"
-                            >
+                            <text x={cx} y="174" textAnchor="middle" className="fill-slate-400 text-[9px]">
                               {g.label.slice(5)}
                             </text>
                           </g>
@@ -241,7 +235,6 @@ export function DashboardPage() {
           )}
         </div>
 
-        {/* Top Departments */}
         <div className="card-surface p-5 lg:col-span-5">
           <div className="mb-4 flex items-center gap-2">
             <Layers className="h-4.5 w-4.5 text-[#38BDF8]" />
@@ -261,10 +254,7 @@ export function DashboardPage() {
                     <span className="font-bold text-[#38BDF8]">{dept.count}</span>
                   </div>
                   <div className="h-2.5 overflow-hidden rounded-full bg-[#0B1120]">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#2563EB] to-[#38BDF8]"
-                      style={{ width: `${pct}%` }}
-                    />
+                    <div className="h-full rounded-full bg-gradient-to-r from-[#2563EB] to-[#38BDF8]" style={{ width: `${pct}%` }} />
                   </div>
                 </div>
               );
@@ -326,10 +316,7 @@ export function DashboardPage() {
           ) : (
             <div className="space-y-3">
               {stats.recent_questions.map((qa) => (
-                <div
-                  key={qa.question_id}
-                  className="rounded-xl border border-slate-800 bg-[#0B1120]/70 p-3.5"
-                >
+                <div key={qa.question_id} className="rounded-xl border border-slate-800 bg-[#0B1120]/70 p-3.5">
                   <div className="flex items-start justify-between gap-2">
                     <p className="text-sm font-semibold text-white">{qa.question_text}</p>
                     <span

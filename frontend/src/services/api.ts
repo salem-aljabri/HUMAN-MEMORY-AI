@@ -2,17 +2,25 @@ import type {
   AIStatus,
   ActivityLog,
   AskResponse,
+  CompletenessCheckResult,
   DashboardStats,
   Department,
   EvaluationQuestion,
   EvaluationSummary,
   Experience,
+  ExtendedEvaluationSummary,
   ExtractedKnowledge,
+  KnowledgeRevision,
   KnowledgeSearchItem,
   RelatedGraph,
+  ResolutionComparison,
+  ResolutionSpeedSummary,
   RoleInfo,
+  SmartSuggestion,
   TranscriptionResult,
   User,
+  UserFeedbackItem,
+  UserFeedbackSummary,
   UserRole,
 } from "@/types";
 
@@ -47,7 +55,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       const errBody = await res.json();
       detail = errBody.detail || JSON.stringify(errBody);
     } catch {
-      // ignore json parse failure
+      // ignore
     }
     throw new Error(detail);
   }
@@ -91,17 +99,37 @@ export const api = {
     return request<Experience[]>(`/api/experiences${suffix}`);
   },
   getExperience: (id: string) => request<Experience>(`/api/experiences/${id}`),
+  getExperienceRevisions: (id: string) =>
+    request<KnowledgeRevision[]>(`/api/experiences/${id}/revisions`),
+  checkCompleteness: (payload: {
+    raw_description: string;
+    symptoms_raw: string;
+    incident_context: string;
+    possible_causes: string;
+    solution_steps_raw: string;
+    final_outcome: string;
+    warnings_raw: string;
+    unknown_fields: string[];
+  }) =>
+    request<CompletenessCheckResult>("/api/experiences/completeness-check", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   createExperience: (payload: {
     title: string;
     expert_name: string;
     department_id: string;
     problem_type: string;
     raw_description: string;
+    symptoms_raw?: string;
+    incident_context?: string;
     possible_causes: string;
     tools_used: string[];
     solution_steps_raw: string;
     final_outcome: string;
     lessons_learned: string;
+    warnings_raw?: string;
+    unknown_fields?: string[];
     keywords: string[];
     capture_method: "text" | "voice";
     audio_transcript?: string;
@@ -135,6 +163,7 @@ export const api = {
     experienceId: string,
     payload: {
       problem: string;
+      context?: string;
       root_cause: string;
       symptoms: string[];
       tools: string[];
@@ -142,6 +171,7 @@ export const api = {
       outcome: string;
       lessons_learned: string[];
       warnings: string[];
+      missing_information?: string[];
       keywords: string[];
       review_notes?: string;
     }
@@ -187,20 +217,68 @@ export const api = {
     request<RelatedGraph>(`/api/knowledge/related/${experienceId}`),
 
   // Assistant
-  askAssistant: (question: string, departmentFilter?: string) =>
+  suggestQuestion: (draft_query: string) =>
+    request<SmartSuggestion>("/api/assistant/suggest", {
+      method: "POST",
+      body: JSON.stringify({ draft_query }),
+    }),
+  askAssistant: (
+    question: string,
+    options?: {
+      departmentFilter?: string;
+      clarificationContext?: string;
+      parentQuestionId?: string;
+    }
+  ) =>
     request<AskResponse>("/api/assistant/ask", {
       method: "POST",
-      body: JSON.stringify({ question, department_filter: departmentFilter || null }),
+      body: JSON.stringify({
+        question,
+        department_filter: options?.departmentFilter || null,
+        clarification_context: options?.clarificationContext || "",
+        parent_question_id: options?.parentQuestionId || null,
+      }),
     }),
   getAssistantHistory: () => request<AskResponse[]>("/api/assistant/history"),
 
-  // Evaluation
+  // Evaluation & Benchmarks & Feedback
   getEvaluationQuestions: () => request<EvaluationQuestion[]>("/api/evaluation/questions"),
   getEvaluationResults: () => request<EvaluationSummary>("/api/evaluation/results"),
   runEvaluation: () =>
     request<EvaluationSummary>("/api/evaluation/run", {
       method: "POST",
     }),
+  runExtendedEvaluation: () =>
+    request<ExtendedEvaluationSummary>("/api/evaluation/run-extended", {
+      method: "POST",
+    }),
+  recordSpeedComparison: (payload: {
+    case_title: string;
+    question_text: string;
+    traditional_seconds: number;
+    ai_seconds?: number;
+    notes?: string;
+  }) =>
+    request<ResolutionComparison>("/api/evaluation/speed-comparison", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getSpeedComparisons: () =>
+    request<ResolutionSpeedSummary>("/api/evaluation/speed-comparison"),
+  submitUserFeedback: (payload: {
+    tester_name: string;
+    task_completed: boolean;
+    found_solution: boolean;
+    question_formulation_easy: boolean;
+    time_to_solution_seconds: number;
+    difficulty_faced: string;
+    suggested_improvement: string;
+  }) =>
+    request<UserFeedbackItem>("/api/evaluation/feedback", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getUserFeedback: () => request<UserFeedbackSummary>("/api/evaluation/feedback"),
 
   // Admin
   getUsers: () => request<User[]>("/api/admin/users"),

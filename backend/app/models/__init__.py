@@ -9,9 +9,12 @@ from app.models.entities import (
     ExperienceEmbedding,
     ExperienceRelationship,
     ExtractedKnowledge,
+    KnowledgeRevision,
     Question,
+    ResolutionComparison,
     Role,
     User,
+    UserFeedback,
 )
 
 __all__ = [
@@ -25,7 +28,10 @@ __all__ = [
     "ExperienceEmbedding",
     "ExperienceRelationship",
     "ExtractedKnowledge",
+    "KnowledgeRevision",
     "Question",
+    "ResolutionComparison",
     "Role",
     "User",
+    "UserFeedback",
 ]
