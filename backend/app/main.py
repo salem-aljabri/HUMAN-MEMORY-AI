@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 import sys
+import traceback
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -20,11 +21,14 @@ from app.api import (
 )
 from app.core.config import get_settings
 from app.core.database import SessionLocal, engine, init_db
+from app.models.entities import Experience, Role
 
-# Ensure root database/seed.py is importable whether run from backend/ or repo root
-_ROOT_DIR = Path(__file__).resolve().parents[3]
-if str(_ROOT_DIR) not in sys.path:
-    sys.path.insert(0, str(_ROOT_DIR))
+# Locate repository root containing database/seed.py reliably whether run from backend/ or repo root
+for _parent in Path(__file__).resolve().parents:
+    if (_parent / "database" / "seed.py").exists():
+        if str(_parent) not in sys.path:
+            sys.path.insert(0, str(_parent))
+        break
 
 
 @asynccontextmanager
@@ -36,8 +40,8 @@ async def lifespan(_: FastAPI):
         with SessionLocal() as db:
             seed_database(db)
     except Exception as exc:
-        # Keep app resilient during isolated unit tests with custom DB sessions
         print(f"[startup] seed skipped or deferred: {exc}")
+        traceback.print_exc()
     yield
 
 
@@ -75,9 +79,13 @@ app.include_router(routes_admin.router)
 @app.get("/api/health", tags=["Health"])
 def health_check():
     db_status = "ok"
+    seeded = False
+    experiences_count = 0
     try:
-        with engine.connect() as conn:
-            conn.execute(text("SELECT 1"))
+        with SessionLocal() as db:
+            db.execute(text("SELECT 1"))
+            seeded = db.query(Role).count() > 0
+            experiences_count = db.query(Experience).count()
     except Exception:
         db_status = "error"
 
@@ -85,6 +93,8 @@ def health_check():
         "status": "ok" if db_status == "ok" else "degraded",
         "database": db_status,
         "dialect": engine.dialect.name,
+        "seeded": seeded,
+        "experiences_count": experiences_count,
         "app": settings.APP_NAME,
         "ai_mode": "live" if settings.is_live_ai_configured else "demo",
     }
