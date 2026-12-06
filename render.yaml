@@ -1,7 +1,7 @@
 services:
   # 1. FastAPI Backend Web Service
   - type: web
-    name: human-memory-api
+    name: human-memory-ai-api-2026
     runtime: python
     plan: free
     region: frankfurt
@@ -22,7 +22,7 @@ services:
       - key: CORS_ORIGINS
         value: http://localhost:5173,http://127.0.0.1:5173
       - key: CORS_ORIGIN_REGEX
-        value: ^https://human-memory-web.*\.onrender\.com$
+        value: ^https://human-memory-ai-web-2026.*\.onrender\.com$
       - key: AI_PROVIDER
         value: demo
       - key: AI_API_KEY
@@ -42,7 +42,7 @@ services:
 
   # 2. React + Vite Static Site Frontend
   - type: web
-    name: human-memory-web
+    name: human-memory-ai-web-2026
     runtime: static
     rootDir: frontend
     buildCommand: npm ci && npm run build
@@ -53,10 +53,7 @@ services:
         destination: /index.html
     envVars:
       - key: VITE_API_BASE_URL
-        fromService:
-          type: web
-          name: human-memory-api
-          property: url
+        value: https://human-memory-ai-api-2026.onrender.com
 
 databases:
   # 3. Managed PostgreSQL 16 (supports pgvector + JSONB)

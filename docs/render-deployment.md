@@ -10,14 +10,14 @@
 
 1. **`human-memory-db` (Render Managed PostgreSQL 16):**
    - يخزن جميع الجداول الـ 16 ويدعم `pgvector` و`JSONB` مع تهيئة تلقائية للبيانات الأولية عند إقلاع الخادم.
-2. **`human-memory-api` (Python 3.12 Web Service):**
+2. **`human-memory-ai-api-2026` (Python 3.12 Web Service):**
    - تشغيل FastAPI عبر `uvicorn app.main:app --host 0.0.0.0 --port $PORT`.
    - يستقبل `DATABASE_URL` تلقائيًا من `human-memory-db` عبر `fromDatabase` مع تحويل تلقائي لصيغة `postgres://` إلى `postgresql+psycopg://`.
    - يولّد `JWT_SECRET_KEY` تلقائيًا وبشكل آمن عبر `generateValue: true`.
    - نقطة فحص الصحة: `GET /api/health` (تتحقق من اتصال قاعدة البيانات أيضًا).
-3. **`human-memory-web` (Static Site):**
+3. **`human-memory-ai-web-2026` (Static Site):**
    - يبني تطبيق React + Vite (`npm ci && npm run build`) داخل `frontend/` وينشر مجلد `dist/`.
-   - يرتبط تلقائيًا بعنوان الخادم الخلفي عبر `VITE_API_BASE_URL` (`fromService`).
+   - يتصل بعنوان الخادم الخلفي عبر متغير `VITE_API_BASE_URL` (`https://human-memory-ai-api-2026.onrender.com`).
    - يضم قاعدة Rewrite (`/* -> /index.html`) لضمان عمل جميع مسارات React Router عند التحديث المباشر.
 
 ---
@@ -37,8 +37,9 @@
 
 ## 3. ملاحظة حول CORS والروابط
 
-- تم ضبط `CORS_ORIGIN_REGEX=^https://human-memory-web.*\.onrender\.com$` في `render.yaml` لقبول رابط الواجهة تلقائيًا.
-- إذا قمت بتغيير اسم خدمة الواجهة على Render أو ربطت نطاقًا مخصصًا (Custom Domain)، أضف الرابط الجديد إلى متغير `CORS_ORIGINS` في إعدادات خدمة `human-memory-api` (مفصولًا بفاصلة).
+- تم ضبط `CORS_ORIGIN_REGEX=^https://human-memory-ai-web-2026.*\.onrender\.com$` في `render.yaml` لقبول رابط الواجهة تلقائيًا.
+- إذا أضاف Render لاحقًا لاحقة عشوائية لرابط الـ Backend (غير `https://human-memory-ai-api-2026.onrender.com`)، حدّث `VITE_API_BASE_URL` في إعدادات خدمة الواجهة ثم اختر **Manual Deploy**.
+- إذا قمت بتغيير اسم خدمة الواجهة أو ربطت نطاقًا مخصصًا (Custom Domain)، أضف الرابط الجديد إلى متغير `CORS_ORIGINS` في إعدادات خدمة الخلفية.
 
 ---
 

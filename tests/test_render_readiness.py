@@ -49,17 +49,19 @@ def test_render_yaml_blueprint_structure():
     data = yaml.safe_load(render_path.read_text(encoding="utf-8"))
 
     services = {s["name"]: s for s in data["services"]}
-    assert "human-memory-api" in services
-    assert "human-memory-web" in services
-    assert services["human-memory-api"]["healthCheckPath"] == "/api/health"
-    assert services["human-memory-web"]["runtime"] == "static"
-    assert services["human-memory-web"]["routes"][0]["destination"] == "/index.html"
+    assert "human-memory-ai-api-2026" in services
+    assert "human-memory-ai-web-2026" in services
+    assert services["human-memory-ai-api-2026"]["healthCheckPath"] == "/api/health"
+    assert services["human-memory-ai-web-2026"]["runtime"] == "static"
+    assert services["human-memory-ai-web-2026"]["routes"][0]["destination"] == "/index.html"
 
-    # Ensure no hardcoded secret keys or passwords exist in render.yaml
-    api_envs = {e["key"]: e for e in services["human-memory-api"]["envVars"]}
+    api_envs = {e["key"]: e for e in services["human-memory-ai-api-2026"]["envVars"]}
     assert api_envs["JWT_SECRET_KEY"].get("generateValue") is True
     assert api_envs["AI_API_KEY"].get("sync") is False
     assert api_envs["DATABASE_URL"]["fromDatabase"]["name"] == "human-memory-db"
+
+    web_envs = {e["key"]: e for e in services["human-memory-ai-web-2026"]["envVars"]}
+    assert web_envs["VITE_API_BASE_URL"]["value"] == "https://human-memory-ai-api-2026.onrender.com"
 
     dbs = {d["name"]: d for d in data["databases"]}
     assert "human-memory-db" in dbs
