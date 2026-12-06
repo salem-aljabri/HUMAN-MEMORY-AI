@@ -13,6 +13,18 @@ try:
 except Exception:  # pragma: no cover
     PG_Vector = None
 
+_PGVECTOR_ENABLED = True
+
+
+def set_pgvector_enabled(enabled: bool) -> None:
+    """Toggle native pgvector usage depending on PostgreSQL extension availability."""
+    global _PGVECTOR_ENABLED
+    _PGVECTOR_ENABLED = enabled
+
+
+def is_pgvector_enabled() -> bool:
+    return _PGVECTOR_ENABLED and PG_Vector is not None
+
 
 class GUID(TypeDecorator):
     """Platform-independent GUID type (PostgreSQL UUID / SQLite CHAR(36))."""
@@ -54,7 +66,7 @@ class JSONBCompat(TypeDecorator):
 
 
 class VectorCompat(TypeDecorator):
-    """Platform-independent Vector (pgvector on PostgreSQL / JSON Text on SQLite)."""
+    """Platform-independent Vector (pgvector when enabled on PostgreSQL / JSON Text fallback)."""
 
     impl = Text
     cache_ok = True
@@ -64,14 +76,14 @@ class VectorCompat(TypeDecorator):
         self.dim = dim
 
     def load_dialect_impl(self, dialect):
-        if dialect.name == "postgresql" and PG_Vector is not None:
+        if dialect.name == "postgresql" and is_pgvector_enabled():
             return dialect.type_descriptor(PG_Vector(self.dim))
         return dialect.type_descriptor(Text())
 
     def process_bind_param(self, value: Optional[List[float]], dialect):
         if value is None:
             return None
-        if dialect.name == "postgresql" and PG_Vector is not None:
+        if dialect.name == "postgresql" and is_pgvector_enabled():
             return [float(x) for x in value]
         return json.dumps([float(x) for x in value])
 

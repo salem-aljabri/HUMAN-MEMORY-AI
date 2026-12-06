@@ -6,6 +6,7 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 
 from app.api import (
     routes_admin,
@@ -18,7 +19,7 @@ from app.api import (
     routes_knowledge,
 )
 from app.core.config import get_settings
-from app.core.database import SessionLocal, init_db
+from app.core.database import SessionLocal, engine, init_db
 
 # Ensure root database/seed.py is importable whether run from backend/ or repo root
 _ROOT_DIR = Path(__file__).resolve().parents[3]
@@ -55,6 +56,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
+    allow_origin_regex=settings.CORS_ORIGIN_REGEX or None,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -72,8 +74,17 @@ app.include_router(routes_admin.router)
 
 @app.get("/api/health", tags=["Health"])
 def health_check():
+    db_status = "ok"
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+    except Exception:
+        db_status = "error"
+
     return {
-        "status": "ok",
+        "status": "ok" if db_status == "ok" else "degraded",
+        "database": db_status,
+        "dialect": engine.dialect.name,
         "app": settings.APP_NAME,
         "ai_mode": "live" if settings.is_live_ai_configured else "demo",
     }

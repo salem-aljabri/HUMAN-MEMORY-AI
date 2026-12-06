@@ -26,6 +26,12 @@ import type {
 
 const TOKEN_KEY = "hm_ai_token";
 
+const RAW_API_BASE = (import.meta.env.VITE_API_BASE_URL || "").trim().replace(/\/+$/, "");
+const API_BASE =
+  RAW_API_BASE && !RAW_API_BASE.startsWith("http://") && !RAW_API_BASE.startsWith("https://")
+    ? `https://${RAW_API_BASE}`
+    : RAW_API_BASE;
+
 export function getStoredToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
 }
@@ -48,7 +54,8 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  const res = await fetch(path, { ...options, headers });
+  const url = path.startsWith("http") ? path : `${API_BASE}${path}`;
+  const res = await fetch(url, { ...options, headers });
   if (!res.ok) {
     let detail = `HTTP ${res.status}`;
     try {

@@ -71,6 +71,9 @@ cp .env.example .env
 docker compose up --build
 ```
 
+### Option 3: Deploy on Render (Blueprint)
+A complete [render.yaml](render.yaml) Blueprint is included for 1-click deployment of Managed PostgreSQL 16 + FastAPI Web Service + React Static Site. See [docs/render-deployment.md](docs/render-deployment.md) for step-by-step setup and PostgreSQL migration instructions.
+
 ---
 
 ## Demo Accounts

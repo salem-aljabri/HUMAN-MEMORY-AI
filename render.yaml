@@ -1,0 +1,68 @@
+services:
+  # 1. FastAPI Backend Web Service
+  - type: web
+    name: human-memory-api
+    runtime: python
+    plan: free
+    region: frankfurt
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: human-memory-db
+          property: connectionString
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: http://localhost:5173,http://127.0.0.1:5173
+      - key: CORS_ORIGIN_REGEX
+        value: ^https://human-memory-web.*\.onrender\.com$
+      - key: AI_PROVIDER
+        value: demo
+      - key: AI_API_KEY
+        sync: false
+      - key: AI_BASE_URL
+        value: https://api.openai.com/v1
+      - key: AI_CHAT_MODEL
+        value: gpt-4o-mini
+      - key: AI_EMBEDDING_MODEL
+        value: text-embedding-3-small
+      - key: AI_STT_MODEL
+        value: whisper-1
+      - key: EMBEDDING_DIM
+        value: "384"
+      - key: AUDIO_UPLOAD_DIR
+        value: ./uploads/audio
+
+  # 2. React + Vite Static Site Frontend
+  - type: web
+    name: human-memory-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_BASE_URL
+        fromService:
+          type: web
+          name: human-memory-api
+          property: url
+
+databases:
+  # 3. Managed PostgreSQL 16 (supports pgvector + JSONB)
+  - name: human-memory-db
+    databaseName: human_memory
+    user: human_memory_user
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "16"

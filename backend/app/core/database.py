@@ -14,11 +14,12 @@ class Base(DeclarativeBase):
 
 settings = get_settings()
 
-_is_sqlite = settings.DATABASE_URL.startswith("sqlite")
+_db_url = settings.sqlalchemy_database_url
+_is_sqlite = _db_url.startswith("sqlite")
 _connect_args = {"check_same_thread": False} if _is_sqlite else {}
 
 engine = create_engine(
-    settings.DATABASE_URL,
+    _db_url,
     connect_args=_connect_args,
     pool_pre_ping=True,
 )
@@ -50,7 +51,6 @@ def _sync_missing_columns() -> None:
     is_pg = engine.dialect.name == "postgresql"
     json_type = "JSONB" if is_pg else "TEXT"
     ts_type = "TIMESTAMPTZ" if is_pg else "DATETIME"
-    bool_false = "FALSE" if is_pg else "0"
     bool_true = "TRUE" if is_pg else "1"
 
     alter_specs = {
@@ -101,15 +101,20 @@ def _sync_missing_columns() -> None:
             for col_name, col_ddl in columns:
                 if col_name not in existing_cols:
                     conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_ddl};"))
-        _ = bool_false
 
 
 def init_db() -> None:
-    """Create database tables, enable pgvector on PostgreSQL, and sync columns."""
+    """Create database tables, enable pgvector on PostgreSQL when supported, and sync columns."""
     import app.models.entities  # noqa: F401
+    from app.models.types import set_pgvector_enabled
 
     if not _is_sqlite:
-        with engine.begin() as conn:
-            conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector;"))
+        try:
+            with engine.begin() as conn:
+                conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector;"))
+            set_pgvector_enabled(True)
+        except Exception as exc:
+            print(f"[startup] pgvector extension unavailable ({exc}); falling back to JSON text vectors.")
+            set_pgvector_enabled(False)
     Base.metadata.create_all(bind=engine)
     _sync_missing_columns()

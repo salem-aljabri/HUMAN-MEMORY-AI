@@ -8,6 +8,16 @@ from typing import List
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+def normalize_database_url(url: str) -> str:
+    """Normalize Render/Heroku postgres:// or postgresql:// URLs to SQLAlchemy psycopg3 dialect."""
+    cleaned = (url or "").strip()
+    if cleaned.startswith("postgres://"):
+        return "postgresql+psycopg://" + cleaned[len("postgres://") :]
+    if cleaned.startswith("postgresql://"):
+        return "postgresql+psycopg://" + cleaned[len("postgresql://") :]
+    return cleaned
+
+
 class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
 
@@ -21,8 +31,9 @@ class Settings(BaseSettings):
     APP_ENV: str = "development"
     DEBUG: bool = False
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
+    CORS_ORIGIN_REGEX: str = ""
 
-    # Database (SQLite default for effortless local run; PostgreSQL+pgvector in Docker/prod)
+    # Database (SQLite default for local dev; PostgreSQL+pgvector on Render/Docker)
     DATABASE_URL: str = "sqlite:///./human_memory.db"
 
     # Security & JWT
@@ -42,6 +53,10 @@ class Settings(BaseSettings):
     # Protected Audio Storage
     AUDIO_UPLOAD_DIR: str = "./uploads/audio"
     MAX_AUDIO_SIZE_MB: int = 25
+
+    @property
+    def sqlalchemy_database_url(self) -> str:
+        return normalize_database_url(self.DATABASE_URL)
 
     @property
     def cors_origins_list(self) -> List[str]:
